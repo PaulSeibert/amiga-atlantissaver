@@ -1,0 +1,47 @@
+atlcost SCENE: exec 40.63 graphics 40.24, chip free 968696, fast free 804960, AttnFlags 00000000
+R kick=k31 gfx=40
+display: 320x200x4 custom screen, swap by ScrollVPort
+
+scene L1, blitter fill: 5 creatures, per frame 300 triangles / 240 vertices submitted, 126.5 visible, 9051 visible pixels (sum of triangle areas), blitter declined 24.0 per frame, cull/normal mismatches 23
+R scenestat lod=1 blit=1 fish=5 tris=300 verts=240 vis10=1265 area=9051 declined10=240
+   draw only (clear + creatures, no swap): 254 ticks/20 frames = 254.0 ms/frame
+R scenedraw lod=1 blit=1 frames=20 ticks=254
+   live (draw + swap by ScrollVPort): 60 frames in 815 ticks = 3.68 fps, 13.55 vertical blanks per frame
+R scenelive lod=1 blit=1 frames=60 ticks=815 vb=813
+
+scene L1, CPU fill: 5 creatures, per frame 300 triangles / 240 vertices submitted, 126.5 visible, 9051 visible pixels (sum of triangle areas), blitter declined 0.0 per frame, cull/normal mismatches 23
+R scenestat lod=1 blit=0 fish=5 tris=300 verts=240 vis10=1265 area=9051 declined10=0
+   draw only (clear + creatures, no swap): 364 ticks/20 frames = 364.0 ms/frame
+R scenedraw lod=1 blit=0 frames=20 ticks=364
+   live (draw + swap by ScrollVPort): 60 frames in 1178 ticks = 2.54 fps, 19.60 vertical blanks per frame
+R scenelive lod=1 blit=0 frames=60 ticks=1178 vb=1176
+
+scene L2, blitter fill: 5 creatures, per frame 152 triangles / 120 vertices submitted, 71.0 visible, 9008 visible pixels (sum of triangle areas), blitter declined 14.6 per frame, cull/normal mismatches 9
+R scenestat lod=2 blit=1 fish=5 tris=152 verts=120 vis10=710 area=9008 declined10=146
+   draw only (clear + creatures, no swap): 153 ticks/20 frames = 153.0 ms/frame
+R scenedraw lod=2 blit=1 frames=20 ticks=153
+   live (draw + swap by ScrollVPort): 60 frames in 519 ticks = 5.78 fps, 8.63 vertical blanks per frame
+R scenelive lod=2 blit=1 frames=60 ticks=519 vb=518
+
+scene L2, CPU fill: 5 creatures, per frame 152 triangles / 120 vertices submitted, 71.0 visible, 9008 visible pixels (sum of triangle areas), blitter declined 0.0 per frame, cull/normal mismatches 9
+R scenestat lod=2 blit=0 fish=5 tris=152 verts=120 vis10=710 area=9008 declined10=0
+   draw only (clear + creatures, no swap): 206 ticks/20 frames = 206.0 ms/frame
+R scenedraw lod=2 blit=0 frames=20 ticks=206
+   live (draw + swap by ScrollVPort): 60 frames in 703 ticks = 4.26 fps, 11.68 vertical blanks per frame
+R scenelive lod=2 blit=0 frames=60 ticks=703 vb=701
+
+scene L0, blitter fill: 7 creatures, per frame 849 triangles / 664 vertices submitted, 397.9 visible, 8856 visible pixels (sum of triangle areas), blitter declined 32.8 per frame, cull/normal mismatches 45
+R scenestat lod=0 blit=1 fish=7 tris=849 verts=664 vis10=3979 area=8856 declined10=328
+   draw only (clear + creatures, no swap): 718 ticks/20 frames = 718.0 ms/frame
+R scenedraw lod=0 blit=1 frames=20 ticks=718
+   live (draw + swap by ScrollVPort): 30 frames in 1109 ticks = 1.35 fps, 36.90 vertical blanks per frame
+R scenelive lod=0 blit=1 frames=30 ticks=1109 vb=1107
+
+scene L0, CPU fill: 7 creatures, per frame 849 triangles / 664 vertices submitted, 397.9 visible, 8856 visible pixels (sum of triangle areas), blitter declined 0.0 per frame, cull/normal mismatches 45
+R scenestat lod=0 blit=0 fish=7 tris=849 verts=664 vis10=3979 area=8856 declined10=0
+   draw only (clear + creatures, no swap): 953 ticks/20 frames = 953.0 ms/frame
+R scenedraw lod=0 blit=0 frames=20 ticks=953
+   live (draw + swap by ScrollVPort): 30 frames in 1468 ticks = 1.02 fps, 48.86 vertical blanks per frame
+R scenelive lod=0 blit=0 frames=30 ticks=1468 vb=1466
+
+SCENE done

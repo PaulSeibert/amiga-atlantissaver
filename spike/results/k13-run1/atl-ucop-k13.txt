@@ -1,0 +1,15 @@
+atlucop: exec 34.0 graphics 34.1, UCopList 12 bytes
+after CINIT/CWAIT/CMOVE/CEND + MakeScreen + RethinkDisplay: 10 of 10 bands in the running copper list (11 COLOR00 moves)
+R ucop attach bands=10
+MakeScreen + RethinkDisplay: 150 frames (incl. one screenshot pause), all 10 bands in the running copper list after 150/150 swaps
+  COLOR00 moves in the list min 11; swap call took 157/250/308 raster lines (min/avg/max), started at line 90..65; vertical blanks per swap 13.44, RethinkDisplay spanned a vertical blank 150/150
+R ucop method=0 frames=150 ok=150 straddle=0 ticks=2016 vb=2018
+ScrollVPort + WaitTOF: 150 frames (incl. one screenshot pause), all 10 bands in the running copper list after 150/150 swaps
+  COLOR00 moves in the list min 11; swap call took 215/216/223 raster lines (min/avg/max), started at line 52..59; vertical blanks per swap 14.06, calls that ran into the next frame 0/150
+R ucop method=1 frames=150 ok=150 straddle=0 ticks=2109 vb=2110
+memory while open: plain screen chip 64200 / all 65704 bytes; with the UCopList chip 64288 / all 65984 (after the test frames)
+AvailMem before the two open/close cycles chip 439344 all 881824, after chip 439344 all 881824: equal
+R ucop mem chip0=439344 all0=881824 chip1=439344 all1=881824 openplain=65704 openucl=65984
+after two more open/attach/close cycles: chip 439344 all 881824 (equal to before)
+R ucop mem2 chip=439344 all=881824
+UCopList check: PASS

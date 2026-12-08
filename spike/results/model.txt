@@ -1,0 +1,136 @@
+==================== k13 (graphics V34)
+1. transform + project:  N  us/call  us/vertex
+     75     13344    177.9
+    150     26562    177.1
+    300     52875    176.2
+    600    105750    176.2
+   fit: 136 us per call + 176.0 us per vertex
+2. deformation: 38 mutable vertices 1415 us, 64 mutable vertices 1685 us  (~31.8 us per mutable vertex incl. the group set-up)
+3. cull+shade+key / sort:  M  visible  us/call  us/tri  sort us
+     50    22.1     4375    87.5     1719
+    100    42.5     8500    85.0     5812
+    200    85.8    16875    84.4    22500
+    400   168.6    33500    83.8    86250
+   fit: cull 201 + 83.3 us/tri; sort 7.3 us*n + 2.992 us*n^2
+4. triangle fill (us per triangle):  filler pens  area  pixels  us  [declined]
+   CPU     flat     30   41.6    1800
+   CPU     flat    100  119.8    2538
+   CPU     flat    300  334.3    3860
+   CPU     flat    800  856.0    5700
+   CPU     dither   30   41.6    1810
+   CPU     dither  100  119.8    2550
+   CPU     dither  300  334.3    3880
+   CPU     dither  800  856.0    5700
+   blitter flat     30   41.6    1120
+   blitter flat    100  119.8    1338
+   blitter flat    300  334.3    1820
+   blitter flat    800  856.0    2767
+   blitter dither   30   41.6    1160
+   blitter dither  100  119.8    1425
+   blitter dither  300  334.3    1920
+   blitter dither  800  856.0    3000
+   fit CPU flat: 1924 us + 4.59 us/pixel
+   fit CPU dither: 1940 us + 4.57 us/pixel
+   fit blitter flat: 1089 us + 1.99 us/pixel
+   fit blitter dither: 1129 us + 2.21 us/pixel
+   Own+Disown blitter per frame: 80 us
+5. clear: bltclear 12.40 ms, bltclear4 12.60 ms, copybg 26.00 ms, cpu 12.00 ms
+6. swap: MakeScreen+RethinkDisplay 20.0 ms, 1.00 VB, ScrollVPort 20.2 ms, 1.01 VB
+validation (synthetic scenes): LOD path  tris/verts  visible  pixels  predicted draw ms  measured draw ms  predicted fps  measured fps
+   L0 CPU   849/ 664  397.9   8856   1087.1 (deform 14.5, xform 117.8, cull 72.1, sort 76.4, fill 806.3, clear 0.0, own 0.0)    961.0   0.90   1.01
+   L0 blit  849/ 664  397.9   8856    731.7 (deform 14.5, xform 117.8, cull 72.1, sort 76.4, fill 450.9, clear 0.0, own 0.1)    729.0   1.32   1.33
+   L1 CPU   300/ 240  126.5   9051    370.9 (deform 5.7, xform 42.9, cull 26.0, sort 11.4, fill 284.9, clear 0.0, own 0.0)    367.0   2.53   2.53
+   L1 blit  300/ 240  126.5   9051    241.8 (deform 5.7, xform 42.9, cull 26.0, sort 11.4, fill 155.8, clear 0.0, own 0.1)    259.0   3.76   3.61
+   L2 CPU   152/ 120   71.0   9008    226.6 (deform 3.4, xform 21.8, cull 13.7, sort 3.8, fill 177.9, clear 6.0, own 0.0)    209.0   3.99   4.24
+   L2 blit  152/ 120   71.0   9008    144.0 (deform 3.4, xform 21.8, cull 13.7, sort 3.8, fill 95.2, clear 6.0, own 0.1)    156.0   5.95   5.69
+   swap term in the model: 24 ms (1.2 vertical blanks per swap, Rubik FLICKER); measured here (live minus draw-only, mean over the scenes): 23.6 ms
+predicted (model, visible fraction 0.45, creature sizes as the synthetic scene):
+   scene                                   P     V   blitter draw ms / fps   CPU draw ms / fps
+   1 shark L1                             45    36        37 / 16.38             57 / 12.35
+   2 sharks L1                            90    72        74 / 10.20            114 /  7.25
+   3 sharks L2                            69    54        66 / 11.14            101 /  8.01
+   3 sharks + dolphin + whale L2         152   120       140 /  6.09            221 /  4.09
+   3 sharks + dolphin + whale L1         300   240       252 /  3.62            388 /  2.43
+   2 sharks L2 + dolphin L2 + whale L2   129   102       120 /  6.92            189 /  4.69
+   1 shark L2 + dolphin L2 + whale L2    106    84       101 /  8.02            158 /  5.51
+   all 7 at L2                           214   169       191 /  4.64            300 /  3.08
+   all 7 at L1                           423   338       352 /  2.66            539 /  1.78
+   all 7 at L0 (the original)            849   664       713 /  1.36           1060 /  0.92
+polygon budget (5 creatures, V = 0.8 P, 45 % visible): largest P per frame that fits
+    9000 px, 8 fps  (frame    , 125.0 ms incl. swap): blitter P <=   95 (~43 drawn), CPU P <=   40 (~18 drawn)
+    9000 px, 8 fps  (70 % rule,  87.5 ms incl. swap): blitter P <=   45 (~20 drawn), CPU P <=    5 (~2 drawn)
+    9000 px, 12 fps (frame    ,  83.3 ms incl. swap): blitter P <=   40 (~18 drawn), CPU P <=    0 (~0 drawn)
+    9000 px, 12 fps (70 % rule,  58.3 ms incl. swap): blitter P <=    0 (~0 drawn), CPU P <=    0 (~0 drawn)
+   18000 px, 8 fps  (frame    , 125.0 ms incl. swap): blitter P <=   70 (~32 drawn), CPU P <=    0 (~0 drawn)
+   18000 px, 8 fps  (70 % rule,  87.5 ms incl. swap): blitter P <=   20 (~9 drawn), CPU P <=    0 (~0 drawn)
+   18000 px, 12 fps (frame    ,  83.3 ms incl. swap): blitter P <=   10 (~4 drawn), CPU P <=    0 (~0 drawn)
+   18000 px, 12 fps (70 % rule,  58.3 ms incl. swap): blitter P <=    0 (~0 drawn), CPU P <=    0 (~0 drawn)
+
+==================== k31 (graphics V40)
+1. transform + project:  N  us/call  us/vertex
+     75     13469    179.6
+    150     26812    178.8
+    300     53500    178.3
+    600    106750    177.9
+   fit: 163 us per call + 177.7 us per vertex
+2. deformation: 38 mutable vertices 1420 us, 64 mutable vertices 1690 us  (~31.9 us per mutable vertex incl. the group set-up)
+3. cull+shade+key / sort:  M  visible  us/call  us/tri  sort us
+     50    22.1     4375    87.5     1719
+    100    42.5     8438    84.4     5688
+    200    85.8    16750    83.8    22125
+    400   168.6    33250    83.1    85000
+   fit: cull 220 + 82.6 us/tri; sort 6.3 us*n + 2.953 us*n^2
+4. triangle fill (us per triangle):  filler pens  area  pixels  us  [declined]
+   CPU     flat     30   41.6    1790
+   CPU     flat    100  119.8    2525
+   CPU     flat    300  334.3    3840
+   CPU     flat    800  856.0    5633
+   CPU     dither   30   41.6    1790
+   CPU     dither  100  119.8    2512
+   CPU     dither  300  334.3    3840
+   CPU     dither  800  856.0    5667
+   blitter flat     30   41.6    1110
+   blitter flat    100  119.8    1300
+   blitter flat    300  334.3    1700
+   blitter flat    800  856.0    2500
+   blitter dither   30   41.6    1140
+   blitter dither  100  119.8    1375
+   blitter dither  300  334.3    1800
+   blitter dither  800  856.0    2700
+   fit CPU flat: 1921 us + 4.52 us/pixel
+   fit CPU dither: 1910 us + 4.57 us/pixel
+   fit blitter flat: 1086 us + 1.68 us/pixel
+   fit blitter dither: 1122 us + 1.87 us/pixel
+   Own+Disown blitter per frame: 80 us
+5. clear: bltclear 12.40 ms, bltclear4 13.80 ms, copybg 26.20 ms, cpu 13.00 ms
+6. swap: MakeScreen+RethinkDisplay 48.4 ms, 2.42 VB, ScrollVPort 20.0 ms, 1.00 VB
+validation (synthetic scenes): LOD path  tris/verts  visible  pixels  predicted draw ms  measured draw ms  predicted fps  measured fps
+   L0 CPU   849/ 664  397.9   8856   1084.7 (deform 14.5, xform 119.1, cull 71.6, sort 75.0, fill 804.4, clear 0.0, own 0.0)    953.0   0.90   1.02
+   L0 blit  849/ 664  397.9   8856    727.5 (deform 14.5, xform 119.1, cull 71.6, sort 75.0, fill 447.1, clear 0.0, own 0.1)    718.0   1.33   1.35
+   L1 CPU   300/ 240  126.5   9051    370.1 (deform 5.7, xform 43.5, cull 25.9, sort 11.2, fill 283.9, clear 0.0, own 0.0)    364.0   2.54   2.55
+   L1 blit  300/ 240  126.5   9051    238.8 (deform 5.7, xform 43.5, cull 25.9, sort 11.2, fill 152.6, clear 0.0, own 0.1)    254.0   3.80   3.68
+   L2 CPU   152/ 120   71.0   9008    225.9 (deform 3.4, xform 22.1, cull 13.7, sort 3.7, fill 177.1, clear 5.9, own 0.0)    206.0   4.00   4.27
+   L2 blit  152/ 120   71.0   9008    141.1 (deform 3.4, xform 22.1, cull 13.7, sort 3.7, fill 92.2, clear 5.9, own 0.1)    153.0   6.06   5.78
+   swap term in the model: 24 ms (1.2 vertical blanks per swap, Rubik FLICKER); measured here (live minus draw-only, mean over the scenes): 23.6 ms
+predicted (model, visible fraction 0.45, creature sizes as the synthetic scene):
+   scene                                   P     V   blitter draw ms / fps   CPU draw ms / fps
+   1 shark L1                             45    36        37 / 16.48             57 / 12.37
+   2 sharks L1                            90    72        73 / 10.28            114 /  7.26
+   3 sharks L2                            69    54        65 / 11.28            101 /  8.03
+   3 sharks + dolphin + whale L2         152   120       137 /  6.19            220 /  4.10
+   3 sharks + dolphin + whale L1         300   240       249 /  3.66            387 /  2.43
+   2 sharks L2 + dolphin L2 + whale L2   129   102       118 /  7.04            189 /  4.70
+   1 shark L2 + dolphin L2 + whale L2    106    84        99 /  8.16            157 /  5.52
+   all 7 at L2                           214   169       188 /  4.72            299 /  3.09
+   all 7 at L1                           423   338       348 /  2.69            538 /  1.78
+   all 7 at L0 (the original)            849   664       708 /  1.37           1058 /  0.92
+polygon budget (5 creatures, V = 0.8 P, 45 % visible): largest P per frame that fits
+    9000 px, 8 fps  (frame    , 125.0 ms incl. swap): blitter P <=  100 (~45 drawn), CPU P <=   40 (~18 drawn)
+    9000 px, 8 fps  (70 % rule,  87.5 ms incl. swap): blitter P <=   45 (~20 drawn), CPU P <=    5 (~2 drawn)
+    9000 px, 12 fps (frame    ,  83.3 ms incl. swap): blitter P <=   40 (~18 drawn), CPU P <=    0 (~0 drawn)
+    9000 px, 12 fps (70 % rule,  58.3 ms incl. swap): blitter P <=    5 (~2 drawn), CPU P <=    0 (~0 drawn)
+   18000 px, 8 fps  (frame    , 125.0 ms incl. swap): blitter P <=   80 (~36 drawn), CPU P <=    5 (~2 drawn)
+   18000 px, 8 fps  (70 % rule,  87.5 ms incl. swap): blitter P <=   25 (~11 drawn), CPU P <=    0 (~0 drawn)
+   18000 px, 12 fps (frame    ,  83.3 ms incl. swap): blitter P <=   20 (~9 drawn), CPU P <=    0 (~0 drawn)
+   18000 px, 12 fps (70 % rule,  58.3 ms incl. swap): blitter P <=    0 (~0 drawn), CPU P <=    0 (~0 drawn)
+

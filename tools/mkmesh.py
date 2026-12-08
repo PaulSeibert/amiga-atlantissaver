@@ -16,9 +16,12 @@ What it extracts (SPEC section 5.2 and 5.3):
   * the draw order (dolphin / whale: the Draw function's call list; shark: the Fish_N ordering
     functions and the switch in DrawShark that picks one from the model-view matrix).
 Hexagons are triangulated (fan, first rotation whose triangles all face the polygon normal) so
-L0 has only triangles and quads.
+L0 has only triangles and quads.  Quads stay quads (one fill instead of two) wherever the original
+has them and decimation keeps them; a quad that is non-planar (more than QUAD_FLAT_TOL of the body
+length) or not convex in the rest pose is split into two triangles in the output of every level.
 
-LOD ladder: L1 about 1/2 and L2 about 1/4 of the L0 polygon count, from ONE greedy sequence of
+LOD ladder: L1 about 1/2, L2 about 1/4 of the L0 polygon count and L3 about 12 polygons (far
+creatures), from ONE greedy sequence of
 half-edge collapses (remove vertex u, keep vertex v where it is) ordered by the Garland-Heckbert
 quadric error (sum of squared distances of the kept position from the planes of the faces around
 both ends, plus edge planes on open boundaries).  Rules that keep the animation intact:
@@ -38,8 +41,11 @@ CREATURES = (
     ("whale", "whale.c", "Whale", "DrawWhale"),
     ("dolphin", "dolphin.c", "Dolphin", "DrawDolphin"),
 )
-LOD_FRACTIONS = (1.0, 0.5, 0.25)
+# LOD ladder: L0 original, L1 about 1/2, L2 about 1/4 of the L0 polygons, L3 about 12 polygons (far)
+LOD_TARGETS = (None, 0.5, 0.25, 12)   # fraction (< 1) of the L0 count, or an absolute count (>= 1)
 MIN_COS = 0.6
+QUAD_FLAT_TOL = 0.012   # a quad whose 4th vertex is farther than this fraction of the body length
+                        # from the plane of the other three (about one pixel on screen) is split
 
 
 # ----------------------------------------------------------------------------- source parsing
@@ -441,17 +447,59 @@ def surface_deviation(verts, alive):
     return devs[-1][0], devs[int(0.95 * (len(devs) - 1))][0], sum(d for d, _ in devs) / len(devs), devs[-1][1]
 
 
+def quad_flat_dev(pts):
+    """Largest distance of one corner of a quad from the plane of the other three."""
+    best = 0.0
+    for k in range(4):
+        a, b, c, d = pts[k], pts[(k + 1) % 4], pts[(k + 2) % 4], pts[(k + 3) % 4]
+        nn = cross(sub(b, a), sub(c, a))
+        ln = length(nn)
+        if ln > 1e-12:
+            best = max(best, abs(dot(nn, sub(d, a))) / ln)
+    return best
+
+
+def quad_convex(pts):
+    nn = newell(pts)
+    for k in range(4):
+        a, b, c = pts[k], pts[(k + 1) % 4], pts[(k + 2) % 4]
+        if dot(cross(sub(b, a), sub(c, b)), nn) <= 0:
+            return False
+    return True
+
+
+def split_quad(vs, pts):
+    """Two triangles from a quad (vertex ids vs, points pts): the diagonal whose triangles both face
+    the quad's normal best."""
+    nn = unit(newell(pts))
+    best = None
+    for r in (0, 1):
+        t1 = [vs[r], vs[r + 1], vs[r + 2]]
+        t2 = [vs[r], vs[r + 2], vs[(r + 3) % 4]]
+        d = min(dot(unit(newell([pts[(r + j) % 4] for j in (0, 1, 2)])), nn),
+                dot(unit(newell([pts[r], pts[(r + 2) % 4], pts[(r + 3) % 4]])), nn))
+        if best is None or d > best[0]:
+            best = (d, [t1, t2])
+    return best[1]
+
+
 def make_lod(lod, verts, polys, muts, snap, body_length):
     alive, parent = snap
     used = sorted({i for vs in alive.values() for i in vs})
     remap = {old: new for new, old in enumerate(used)}
     out_polys = []
     for k in sorted(alive):
-        vs = [remap[i] for i in alive[k]]
-        nn = unit(newell([verts[i]["p"] for i in alive[k]]))
-        out_polys.append({"v": vs, "n": [round(x, 6) for x in nn], "src": k,
-                          "orig_n": polys[k]["orig_n"] and [round(x, 6) for x in polys[k]["orig_n"]],
-                          "part": polys[k]["part"]})
+        pieces = [alive[k]]
+        if len(alive[k]) == 4:
+            pts = [verts[i]["p"] for i in alive[k]]
+            if quad_flat_dev(pts) > QUAD_FLAT_TOL * body_length or not quad_convex(pts):
+                pieces = split_quad(alive[k], pts)
+        for piece in pieces:
+            vs = [remap[i] for i in piece]
+            nn = unit(newell([verts[i]["p"] for i in piece]))
+            out_polys.append({"v": vs, "n": [round(x, 6) for x in nn], "src": k,
+                              "orig_n": polys[k]["orig_n"] and [round(x, 6) for x in polys[k]["orig_n"]],
+                              "part": polys[k]["part"]})
     groups = []
     for key in sorted(muts):
         ids = sorted(remap[i] for i in muts[key] if i in remap)
@@ -489,7 +537,10 @@ def build_creature(name, src_dir, fn, prefix, drawfn):
     info, verts, polys, muts = build_l0(name, src_dir, fn, prefix, drawfn)
     sig = {i: frozenset(k for k, ids in muts.items() if i in ids) for i in range(len(verts))}
     n0 = len(polys)
-    targets = {int(round(n0 * f)): lod for lod, f in enumerate(LOD_FRACTIONS) if lod > 0}
+    targets = {}
+    for lod, f in enumerate(LOD_TARGETS):
+        if lod > 0:
+            targets[int(round(n0 * f)) if f < 1 else int(f)] = lod
     snaps = decimate(verts, polys, sig, info["body_length"], list(targets))
     lods = [make_lod(0, verts, polys, muts, ({k: list(p["v"]) for k, p in enumerate(polys)}, {}), info["body_length"])]
     for t, lod in sorted(targets.items(), key=lambda kv: kv[1]):
@@ -581,14 +632,14 @@ def write_c(infos, notices, path):
             L.append("};")
             L.append("static const unsigned short %s_gv[%d] = {%s};" % (tag, len(gv), ", ".join(map(str, gv))))
             L.append("")
-    L.append("const MeshLod mesh_lods[3][3] = {")
+    L.append("const MeshLod mesh_lods[3][4] = {")
     for m in infos:
         row = []
         for l in m["lods"]:
             tag = "%s_l%d" % (m["name"], l["lod"])
             row.append("{%d, %d, %d, %d, %s_v, %s_p, %s_g, %s_gv}" % (
                 l["vertex_count"], len(l["polygons"]), len(l["groups"]), int(round(m["body_length"])), tag, tag, tag, tag))
-        L.append("    {" + ", ".join(row) + "},  /* " + m["name"] + " L0 L1 L2 */")
+        L.append("    {" + ", ".join(row) + "},  /* " + m["name"] + " L0 L1 L2 L3 */")
     L.append("};")
     with open(path, "w", newline="\n") as f:
         f.write("\n".join(L) + "\n")

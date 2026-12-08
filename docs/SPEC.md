@@ -270,23 +270,22 @@ stays as a fallback (`NOBLIT`, and non-68000 CPUs where the blitter path is off)
 
 | Item | Target | Status |
 |---|---|---|
-| A500 KS1.3 full screen, default scene | see decision D1 | 5 creatures at L2: **5.7 fps measured**; 3 creatures (shark, dolphin, whale) at L2: about 8 fps **predicted, to be measured in M2** |
+| A500 KS1.3 full screen, default scene (D1: 3 creatures at L2) | about 8 fps | 5 creatures at L2: **5.7 fps measured**; 3 creatures (shark, dolphin, whale) at L2: about 8 fps **predicted, to be measured in M2** |
 | 68020/A1200 same binary | adaptive LOD fills the ladder up to L0 | **target**, measure when M2 runs |
 | Frame budget | average <= 70 percent, worst <= 100 percent at the chosen rate | rule from the engineering standards; the 70 percent rule is not met at 8 fps on the A500 (note it in the readme) |
 | Chip RAM | 64,000 bytes buffers + small | derived |
 | Executable | < 80 KB | **target** |
 
-**Decisions needed from Paul:**
-- **D1, default scene on a stock A500:** (a) keep five creatures at L2 and state about 5.5-6 fps,
-  or (b) default to three creatures (shark, dolphin, whale) at L2 for about 8 fps. Faster machines
-  add creatures through the adaptive ladder either way. Possible speed-ups, none measured: draw
-  the original's quads as quads (one fill instead of two), a 68000 transform (C costs about 1250
-  cycles per vertex), a triangle fast path in `fill.s`, an L3 of about 12 polygons for far creatures,
-  and a QBlit queue so the CPU sets up the next triangle while the blitter fills. M2 measures them
-  before D1 is final.
-- **D2, original quirks:** the original shark wander flip is effectively a no-op and the sim is
-  per frame. Replicate the original's behaviour exactly, or fix the flip so the wandering looks as
-  intended? (Default: replicate, keep the reference model as the oracle.)
+**Decisions (Paul, 8.12.2026):**
+- **D1, default scene on a stock A500: three creatures (shark, dolphin, whale) at L2, aiming for
+  8 fps** (about 8 fps is predicted, not yet measured: M2 measures it). A second shark and more
+  detail are added only if M2 speed-ups pay for them, and faster machines add creatures and detail
+  through the adaptive ladder. Candidate speed-ups, none measured: draw the original's quads as
+  quads (one fill instead of two), a 68000 transform (C costs about 1250 cycles per vertex), a
+  triangle fast path in `fill.s`, an L3 of about 12 polygons for far creatures, and a QBlit queue so
+  the CPU sets up the next triangle while the blitter fills.
+- **D2, original quirks: replicate the original exactly** (including the shark wander flip that is
+  effectively a no-op). `tools/ref_model.py` stays the oracle, so tests prove "same as the original".
 
 ## 10. Production
 
@@ -313,7 +312,7 @@ goldens, packaging); at most 2 emulator jobs at once (shared emulator lock).
 `Short:` `Swimming sharks and whales screensaver` (38 characters). Name checked 8.12.2026: no
 `atlantissaver` package; the only Atlantis display packages are MorphOS/OS4 GL demos, not m68k.
 
-**Open items:** (1) D1 and D2 above; (2) the 70 percent frame rule is not met at 8 fps; (3) look
+**Open items:** (1) D1's 8 fps is predicted only: M2 measures it; (2) the 70 percent frame rule is not met at 8 fps; (3) look
 check of L1/L2 meshes (thin tips lost); (4) interpenetration artefacts; (5) the verbatim licence notices are pasted at release
 time; (6) no real-hardware proof.
 
@@ -336,4 +335,4 @@ time; (6) no real-hardware proof.
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 8.12.2026 | First specification, from the xscreensaver sources as read 8.12.2026 |
-| 0.2 | 8.12.2026 | M0 spike merged: measured costs (section 9), polygon/vertex corrections (891 / 652), position range, triangle top-vertex rule, `UCopList` proved, L2 default, decisions D1 and D2 |
+| 0.2 | 8.12.2026 | M0 spike merged; D1 (3 creatures at L2) and D2 (replicate the original) decided by Paul: measured costs (section 9), polygon/vertex corrections (891 / 652), position range, triangle top-vertex rule, `UCopList` proved, L2 default, decisions D1 and D2 |

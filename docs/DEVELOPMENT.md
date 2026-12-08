@@ -58,3 +58,15 @@ Source: `hacks/glx/shark.c`, `whale.c`, `dolphin.c`, `swim.c`, `atlantis.c`, `at
 Boot-disk tests as in Rubik: `atlantissaver-test.adf` writes `Work:*-report.txt`, `*-bench.txt`,
 `*-flicker*.txt` to the emulator's folder; checkers diff them on the PC. Emulator jobs under
 the shared emulator lock (one heavy job at a time).
+
+## Host tools and tests (M0/M1)
+
+- `tools/mkmesh.py SRC_DIR OUT_DIR [--c build/meshes.c]` reads the original `shark.c`, `whale.c`,
+  `dolphin.c` and `atlantis.c` (read only, never copied into this repo; point `ATL_SRC` at the
+  folder) and writes one JSON per creature with L0/L1/L2, `counts.txt`, and a `meshes.c` whose
+  header is the original notices verbatim.
+- `tools/ref_model.py SEED TICKS [--scale S]` is the float reference model; its docstring is the
+  contract for the 32-bit LCG (`state = (state * 1103515245 + 12345) & 0x7FFFFFFF`, output
+  `state >> 8`) and for the 1/50 s tick scaling.
+- `tests/run_mesh_test.sh` and `tests/run_refmodel_test.sh` need only Python 3 (the mesh test also
+  `gcc -fsyntax-only` on the generated `meshes.c`).

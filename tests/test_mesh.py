@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Mesh tests. Usage: test_mesh.py MESHDIR.  Oracles are independent of tools/mkmesh.py
+(grep-style counts on the original sources, passed in via ATL_SRC)."""
+import json, math, os, re, sys, unittest
+
+MESHDIR = sys.argv.pop(1)
+SRC = os.environ["ATL_SRC"]
+# polygons per creature (grep -c glBegin), mutable vertices (distinct P### on the left of
+# "Pnnn[axis] = iPnnn" in the Draw function), hexagons (6-vertex glBegin blocks)
+EXPECT = {"shark": ("shark.c", 91), "whale": ("whale.c", 155), "dolphin": ("dolphin.c", 175)}
+
+
+def load(name):
+    with open(os.path.join(MESHDIR, name + ".json")) as f:
+        return json.load(f)
+
+
+def src_text(fn):
+    with open(os.path.join(SRC, fn)) as f:
+        return f.read()
+
+
+def oracle_mutable(fn):
+    ids = set(re.findall(r"^\s*(P\d+)\[[012]\]\s*=\s*iP\d+\[", src_text(fn), re.M))
+    return len(ids)
+
+
+def oracle_assign_lines(fn):
+    return len(re.findall(r"^\s*P\d+\[[012]\]\s*=\s*iP\d+\[", src_text(fn), re.M))
+
+
+def oracle_hexagons(fn):
+    n = 0
+    for blk in re.findall(r"glBegin\(cap\);(.*?)glEnd\(\);", src_text(fn), re.S):
+        if blk.count("glVertex3fv") == 6:
+            n += 1
+    return n
+
+
+def sub(a, b): return [a[i] - b[i] for i in range(3)]
+def cross(a, b): return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
+def dot(a, b): return sum(a[i] * b[i] for i in range(3))
+def norm(a): return math.sqrt(dot(a, a))
+
+
+def newell(pts):
+    n = [0.0, 0.0, 0.0]
+    for i in range(len(pts)):
+        a, b = pts[i], pts[(i + 1) % len(pts)]
+        n[0] += (a[1] - b[1]) * (a[2] + b[2])
+        n[1] += (a[2] - b[2]) * (a[0] + b[0])
+        n[2] += (a[0] - b[0]) * (a[1] + b[1])
+    return n
+
+
+class MeshTests(unittest.TestCase):
+    def test_polygon_counts_and_triangulation(self):
+        for name, (fn, polys) in EXPECT.items():
+            m = load(name)
+            self.assertEqual(m["source_polygons"], polys, name)
+            self.assertEqual(m["source_polygons"], len(re.findall(r"glBegin", src_text(fn))))
+            hexa = oracle_hexagons(fn)
+            self.assertEqual(hexa, 2 if name != "dolphin" else hexa)
+            self.assertEqual(m["source_hexagons"], hexa)
+            l0 = m["lods"][0]
+            self.assertEqual(l0["lod"], 0)
+            self.assertTrue(all(len(p["v"]) in (3, 4) for p in l0["polygons"]),
+                            name + ": L0 must have no polygon above 4 vertices")
+            self.assertEqual(len(l0["polygons"]), polys + 3 * hexa, name)  # hexagon -> 4 triangles
+            self.assertEqual(l0["triangles"], sum(len(p["v"]) - 2 for p in l0["polygons"]))
+
+    def test_mutable_counts_match_source(self):
+        for name, (fn, _) in EXPECT.items():
+            l0 = load(name)["lods"][0]
+            muts = set()
+            for g in l0["groups"]:
+                muts.update(g["vertices"])
+            unref = load(name)["unreferenced_mutable"]  # mutable in the source but used by no polygon
+            self.assertEqual(len(muts) + len({u["id"] for u in unref}), oracle_mutable(fn), name)
+            self.assertEqual(l0["mutable_vertices"], len(muts))
+            assigns = sum(len(g["vertices"]) for g in l0["groups"])
+            self.assertEqual(assigns + len(unref), oracle_assign_lines(fn), name)
+        self.assertEqual(oracle_mutable("shark.c"), 38)
+        self.assertEqual(oracle_mutable("whale.c"), 64)
+
+    def test_group_membership_exact(self):
+        # shark: 10 vertices in each of the first three X segments, 4 in the tail group
+        m = load("shark")["lods"][0]
+        by = {(g["axis"], g["term"], g["mult"]): g for g in m["groups"]}
+        ids = lambda g: sorted(m["vertices"][i]["id"] for i in g["vertices"])
+        self.assertEqual(ids(by[("x", "seg1", 1.0)]), ["P%03d" % i for i in range(23, 33)])
+        self.assertEqual(ids(by[("x", "seg4", 1.0)]), ["P002", "P061", "P069", "P070"])
+        self.assertEqual(ids(by[("y", "segup", 17.0)]), ["P002", "P061", "P069", "P070"])
+        self.assertEqual(ids(by[("y", "chomp", 1.0)]), ["P004", "P007", "P010", "P011"])
+        w = load("whale")["lods"][0]
+        wby = {(g["axis"], g["term"], g["mult"]): g for g in w["groups"]}
+        self.assertIn(("y", "seg3", 1.1), wby)
+        self.assertIn(("y", "seg3", 0.9), wby)
+
+    def test_lod_counts(self):
+        for name in EXPECT:
+            lods = load(name)["lods"]
+            self.assertEqual([l["lod"] for l in lods], [0, 1, 2], name)
+            n0 = len(lods[0]["polygons"])
+            self.assertTrue(0.40 * n0 <= len(lods[1]["polygons"]) <= 0.60 * n0, name)
+            self.assertTrue(0.18 * n0 <= len(lods[2]["polygons"]) <= 0.32 * n0, name)
+            for l in lods[1:]:
+                self.assertIn("quality", l)
+                self.assertTrue(0 <= l["quality"]["max_displacement_frac"] < 0.5)
+                self.assertTrue(0 <= l["quality"]["max_surface_dev_frac"] < 0.30, name)
+
+    def test_groups_preserved_at_every_lod(self):
+        for name in EXPECT:
+            lods = load(name)["lods"]
+            keys0 = {(g["axis"], g["term"], g["mult"]) for g in lods[0]["groups"]}
+            for l in lods:
+                keys = {(g["axis"], g["term"], g["mult"]) for g in l["groups"]}
+                self.assertEqual(keys, keys0, "%s L%d lost a group" % (name, l["lod"]))
+                used = {i for p in l["polygons"] for i in p["v"]}
+                for g in l["groups"]:
+                    self.assertTrue(len(g["vertices"]) >= 1)
+                    for i in g["vertices"]:
+                        self.assertIn(i, used, "%s L%d: group vertex unused" % (name, l["lod"]))
+                # a vertex's group signature never changes: same ids set as the L0 vertex
+                sig0 = {}
+                for g in lods[0]["groups"]:
+                    for i in g["vertices"]:
+                        sig0.setdefault(lods[0]["vertices"][i]["id"], set()).add((g["axis"], g["term"], g["mult"]))
+                sig = {}
+                for g in l["groups"]:
+                    for i in g["vertices"]:
+                        sig.setdefault(l["vertices"][i]["id"], set()).add((g["axis"], g["term"], g["mult"]))
+                for vid, s in sig.items():
+                    self.assertEqual(s, sig0[vid], "%s L%d %s" % (name, l["lod"], vid))
+
+    def test_no_degenerate_polygons_and_valid_indices(self):
+        for name in EXPECT:
+            m = load(name)
+            for l in m["lods"]:
+                vs = l["vertices"]
+                used = set()
+                for k, p in enumerate(l["polygons"]):
+                    idx = p["v"]
+                    self.assertTrue(3 <= len(idx) <= 4)
+                    self.assertEqual(len(set(idx)), len(idx), "%s L%d poly %d repeats a vertex" % (name, l["lod"], k))
+                    self.assertTrue(all(0 <= i < len(vs) for i in idx))
+                    pts = [vs[i]["p"] for i in idx]
+                    area = norm(newell(pts)) / 2
+                    self.assertGreater(area, 1e-9 * m["body_length"] ** 2, "%s L%d poly %d degenerate" % (name, l["lod"], k))
+                    self.assertAlmostEqual(norm(p["n"]), 1.0, places=4)
+                    used.update(idx)
+                self.assertEqual(used, set(range(len(vs))), "%s L%d has unused vertices" % (name, l["lod"]))
+                self.assertEqual(l["vertex_count"], len(vs))
+
+    def test_winding_consistent(self):
+        for name in EXPECT:
+            m = load(name)
+            l0 = m["lods"][0]
+            # L0: geometric normal (counter-clockwise front, as GL_CCW in the original) agrees with the
+            # normals the original supplied wherever it supplied them
+            agree = tot = 0
+            for p in l0["polygons"]:
+                if p["orig_n"] is None:
+                    continue
+                g = newell([l0["vertices"][i]["p"] for i in p["v"]])
+                tot += 1
+                if dot(g, p["orig_n"]) > 0:
+                    agree += 1
+            self.assertGreater(tot, 0)
+            self.assertGreaterEqual(agree / tot, 0.85, "%s: %d/%d" % (name, agree, tot))
+            # every LOD polygon keeps the facing of the L0 polygon it descends from
+            for l in m["lods"]:
+                for k, p in enumerate(l["polygons"]):
+                    g = newell([l["vertices"][i]["p"] for i in p["v"]])
+                    self.assertGreater(dot(g, p["n"]), 0, "%s L%d poly %d: stored normal vs winding" % (name, l["lod"], k))
+                    anc = l0["polygons"][p["src"]]
+                    self.assertGreater(dot(p["n"], anc["n"]), 0, "%s L%d poly %d flipped" % (name, l["lod"], k))
+
+    def test_generated_c_header_carries_notices(self):
+        with open(os.path.join(MESHDIR, "meshes.c")) as f:
+            c = f.read()
+        head = c[:c.index("generated by tools/mkmesh.py")]
+        for needle in ("Copyright (c) E. Lassauge, 1998", "Silicon Graphics, Inc.", "Mark J. Kilgard",
+                       "THE MATERIAL EMBODIED ON THIS SOFTWARE IS PROVIDED TO YOU", "OpenGL(TM) is a trademark"):
+            self.assertIn(needle, head)
+        self.assertIn("generated by tools/mkmesh.py", c)
+        self.assertNotIn("\r", c)
+        # notice block is verbatim from the original
+        orig = src_text("atlantis.c")
+        for line in ("Permission to use, copy, modify, and distribute this software for",
+                     "the name of Silicon Graphics, Inc. not be used in advertising"):
+            self.assertIn(line, orig)
+            self.assertIn(line, head)
+
+    def test_c_compiles(self):
+        import subprocess
+        r = subprocess.run(["gcc", "-fsyntax-only", "-Wall", "-x", "c", os.path.join(MESHDIR, "meshes.c")],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

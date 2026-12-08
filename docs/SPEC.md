@@ -1,11 +1,10 @@
 # Atlantissaver: SPEC
 
-Status: **specified, not yet implemented.** Written 8.12.2026. This is the contract. If an
+Status: **specified; milestone M0 (measuring spike) done 8.12.2026, v0.2; implementation (M1) not started.** Written 8.12.2026. This is the contract. If an
 approach has to diverge, stop and ask Paul first and change this file in the same commit (add a
 line to the version history). Every number is **measured** (tool, date), **derived** (from a named
-source) or **target** (to be measured). Nothing here is measured yet: there is no code. The
-**Milestone 0 spike** exists to replace the derived numbers in section 9 with measured ones before
-any scene content is fixed.
+source) or **target** (to be measured). Section 9 now holds the M0 measurements (WinUAE cycle-exact A500 KS1.3 and KS3.1; raw results in
+`spike/results/`, report `reports/atl-m0-cost.md`). Real hardware is still untested.
 
 ## 1. Pitch and scope fence
 
@@ -74,6 +73,14 @@ shark **91** polygons, whale **155**, dolphin **175**. Full scene per frame:
 a normal; one directional light from above (`{0,1,0,0}`, diffuse 1.0, ambient 0.1), one material
 (`{0.46, 0.66, 0.795}`, blue-grey) for every creature, so shading is the only variation.
 
+**M0 measured with `tools/mkmesh.py` (8.12.2026):** after triangulating the two hexagons per shark
+and whale, L0 is 97 / 161 / 181 polygons (128 / 184 / 211 triangles) for shark / whale / dolphin, with
+74 / 115 / 126 vertices and 38 / 62 / 67 mutable vertices (the whale source assigns 64, but P061 and
+P064 are used by no polygon). So the full scene is **891 polygons and 652 vertices** per frame (not
+849 and 664). Decimated: L1 48 / 79 / 90 polygons, L2 24 / 39 / 45; every swim group survives at
+every level; mean surface deviation 1-2 percent of body length, worst single vertex 13-25 percent
+(thin tips are lost: look at a render before accepting a level).
+
 **Swimming = per-vertex sine offsets, not a skeleton.** Each frame the mutable vertices are
 rewritten from their rest-pose copies (`iP###`) plus an offset from a travelling sine wave
 (`htail` is the phase, decreased by `5 * tail_speed_scale * v` degrees per frame):
@@ -87,14 +94,18 @@ rewritten from their rest-pose copies (`iP###`) plus an offset from a travelling
   vertices.
 - Dolphin: eight vertical (Y) groups, `seg0..seg7` with multipliers `1, 2, 3, 1, 4, 4.5, 5, 6` of
   `thrash = 70*v` at phases `0, 4, 6, 0, 10, 15, 20, 30`; pitch `v*sin(htail+180)`; `chomp = 100`.
-  `tail_speed_scale` is 0.5 (dolphin), 1/3 (mother), 1 (baby), set in `InitFishs`.
+  `tail_speed_scale` is 0.5 (dolphin), 1/3 (mother), 1 (baby), set in `InitFishs`. (The shark's
+  `htail` does not use `tail_speed_scale`: M0 reference model.)
 
-**Motion** (`swim.c`): positions are floats in "tank units" up to about 70,000.
+**Motion** (`swim.c`): positions are floats in "tank units". Sharks start near 70,000, but the M0 reference
+  model shows the dolphin and whales travelling out to about 250,000-560,000, so positions are
+  32-bit and the world-to-camera scaling must cover that range.
 - Sharks (`SharkPilot`): steer toward the fixed point (60000, 0, 0): pitch changes 0.5 deg per
   frame toward the target elevation (dead band 0.25 deg, clamp +-90); if heading error < 10 deg
   the shark is "attacking" and speeds up by 0.2 per frame to 5 then back to 1; if < 45 deg it turns
   0.5 deg per frame; otherwise it wanders +-1 deg per frame, flipping direction with about 2 percent
-  chance; otherwise-random "spurts" (1 in 400) raise speed by 0.05 per frame to 3. Step =
+  chance (M0: with the original's sign handling this flip is effectively a no-op; decision D2);
+  random "spurts" (1 in 400) raise speed by 0.05 per frame to 3. Step =
   `sharkspeed(100) * v` along the heading. `SharkMiss`: another shark within `sharksize(6000)`
   makes the pitch change by 1 deg per frame (up if the other is below, down otherwise).
 - Whales and dolphin (`WhalePilot`): turn in a circle (`psi += +-0.5 / loop_scale` per frame),
@@ -122,11 +133,11 @@ Degrees convert to 1/1024 turns (360 deg = 1024); `RRAD`'s rounding (0.01745) is
 
 849 polygons is far more than a 7 MHz 68000 can transform, sort and fill per frame at an
 acceptable rate: Rubik, with one cube, measured 8.8 fps full-screen on WinUAE A500 with blitter
-fill (**measured**, Rubik DEVELOPMENT.md). A rough vertex budget (**derived**): the full scene
-transforms about 4x74 + 2x117 + 134 = 664 vertices per frame; at roughly 900 cycles per vertex
-(9 `muls.w`, one `divs.w`, overhead; the 68000 timing tables in the skill) that is about 0.6 M cycles,
-about 84 ms at 7.16 MHz **for transforms alone**, before deformation, sorting and fills.
-(Per-creature vertex counts are approximate: counted from `P###` declarations.)
+fill (**measured**, Rubik DEVELOPMENT.md). M0 **measured** per-item costs (A500 KS1.3; KS3.1 within 2 percent; full table in section 9): transform
+and project **176 us per vertex** in C (about 1250 cycles; the earlier derived estimate of 900 was
+low), deformation about 32 us per mutable vertex, cull + shade + depth key 83 us per triangle, and
+the fixed cost of a blitter triangle fill about **1.09 ms plus 2.0 us per pixel**. Polygon *count*,
+not pixel count, is what hurts: the original 891-polygon scene runs at **1.33 fps** (blitter, measured).
 
 So the original meshes cannot be used as-is on the master machine. `tools/mkmesh.py` (host
 tool, not shipped) reads the original C source files and emits `build/meshes.c` at several
@@ -135,8 +146,8 @@ tool, not shipped) reads the original C source files and emits `build/meshes.c` 
 | LOD | Source | Use |
 |---|---|---|
 | L0 | original polygons, hexagons split to triangles | 1 MB / 68020+ machines, reference tests |
-| L1 | decimated, about half the polygons | default on a stock A500 (provisional) |
-| L2 | decimated, about a quarter, vertex groups kept so the swim wave survives | far creatures and slow machines |
+| L1 | decimated, about half the polygons (M0: 48 / 79 / 90) | one near creature; 1 MB / 68020 machines |
+| L2 | decimated, about a quarter (M0: 24 / 39 / 45), vertex groups kept so the swim wave survives | **default on a stock A500** (D1); far creatures |
 
 Decimation keeps the **same vertex groups** that the swim animation moves, so the waves look the
 same at every level. Each creature's LOD is chosen **at run time from its distance and the
@@ -176,11 +187,16 @@ visually in M0. (The first draft's "bounding-sphere sorting with intersections" 
   0 each frame (blitter `BltClear`), so the gradient costs no CPU or blitter time. This is the
   OS-legal route; **Atlantissaver does not take over the Copper or write COP1LC** (Rubik and Saddle
   do not either: they use Intuition screens and the blitter registers only, checked 8.12.2026).
-  Unproven on 1.3 until M0.
+  **Proved in M0** on WinUAE KS1.3 and KS3.1: all 10 bands stay in the running copper list after 150 of
+  150 swaps with each swap method and show behind the fish with pen 0 as the `BltClear` colour;
+  `AvailMem` is equal after open/close (CloseScreen frees the list). Not tried on a real display.
 - Polygon fill: reuse Rubik's `fill.s` (CPU scanline filler, 4 planes) and `blitfill.s` (blitter
   line + area fill + masked copy, 68000 only), including `OwnBlitter`/`DisownBlitter` around a
-  frame. Triangles go through the quad filler with a repeated vertex **if M0 proves that
-  pixel-identical to a reference triangle fill**; otherwise a small triangle path is added.
+  frame. Triangles go through the quad filler with the **top vertex (smallest y) repeated** (`tri_quad()`,
+  caller-side, about 10 lines; no filler change). M0 proved this pixel-identical to a reference
+  triangle fill: 0 of 300k differ on the host and 0 of 50k for `fill.s` under vamos. Repeating the
+  *bottom* vertex changes the bottom row (428 of 300k), so the rule is a test. The blitter path is
+  identical whichever vertex is repeated (0 of 1466).
   Flat shading: each polygon's pen from the light dot product (Rubik's light model, same constants
   style).
 - Double buffering as Rubik: draw into the hidden bitmap, show it with `ScrollVPort` + `WaitTOF` on
@@ -223,16 +239,54 @@ WinUAE A500 KS1.3 (master) and KS3.1 presets. Real hardware is not available; re
 behaviour (including blitter timing and `UCopList` colour bands on a real 1.3 display) is **open**
 and stated as untested in the readme, as Rubik's is.
 
-## 9. Targets and budget (provisional: replaced by M0 measurements)
+## 9. Targets and budget (M0 measured; WinUAE cycle-exact A500 KS1.3, KS3.1 within 2 percent)
+
+Per-item costs (measured, `spike/results/`):
+
+| Item | Cost |
+|---|---|
+| Transform + project (C) | 176 us per vertex (+136 us per creature) |
+| Deformation | about 32 us per mutable vertex |
+| Cull + shade + depth key | 83 us per triangle (+201 us per creature) |
+| Insertion sort | 7.3 n + 3.0 n^2 us (n visible polygons) |
+| Triangle fill, blitter | 1.09 ms + 2.0 us per pixel |
+| Triangle fill, CPU `fill.s` | 1.92 ms + 4.6 us per pixel |
+| `BltClear` of 32000 bytes | 12.4 ms |
+| Buffer swap | about 1.2 vertical blanks (24 ms); on 3.1 `RethinkDisplay` 2.4, `ScrollVPort` 1.0 |
+
+Frame model vs measured (3 sharks + dolphin + whale, about 9000 visible pixels, KS1.3): error -11 to
++5 percent.
+
+| Scene | Triangles | Blitter fps measured | CPU fps measured |
+|---|---|---|---|
+| L2 (23 / 44 / 39) | 152 | **5.69** | 4.24 |
+| L1 (45 / 87 / 78) | 300 | 3.61 | 2.53 |
+| All 7 creatures at L0 (original) | 849 | 1.33 | 1.01 |
+
+Budget on the A500 (model, five creatures): **8 fps needs about 95 triangles submitted (about 43
+drawn) on the blitter path, about 45 under the 70 percent frame rule; 12 fps needs about 40 and is
+not reachable under the 70 percent rule.** The CPU path is not a target on the master machine; it
+stays as a fallback (`NOBLIT`, and non-68000 CPUs where the blitter path is off).
 
 | Item | Target | Status |
 |---|---|---|
-| A500 KS1.3 full screen, default scene (about 3 sharks, dolphin, 1-2 whales at L1/L2) | >= 8 fps live (Rubik is 8.8 with one cube) | **target**, M0 decides |
-| Same machine, original meshes (L0), all 7 creatures | not a target; measured only to document the gap | derived estimate: well under 3 fps |
-| 68020/A1200, same binary, adaptive LOD | fills the ladder up to L0 at >= 15 fps | **target** |
-| Frame budget | average <= 70 percent and worst frame <= 100 percent of the frame time at the chosen rate | rule from the engineering standards |
+| A500 KS1.3 full screen, default scene | see decision D1 | 5 creatures at L2: **5.7 fps measured**; 3 creatures (shark, dolphin, whale) at L2: about 8 fps **predicted, to be measured in M2** |
+| 68020/A1200 same binary | adaptive LOD fills the ladder up to L0 | **target**, measure when M2 runs |
+| Frame budget | average <= 70 percent, worst <= 100 percent at the chosen rate | rule from the engineering standards; the 70 percent rule is not met at 8 fps on the A500 (note it in the readme) |
 | Chip RAM | 64,000 bytes buffers + small | derived |
-| Executable | < 80 KB (Rubik is about 28 KB archive) | **target** |
+| Executable | < 80 KB | **target** |
+
+**Decisions needed from Paul:**
+- **D1, default scene on a stock A500:** (a) keep five creatures at L2 and state about 5.5-6 fps,
+  or (b) default to three creatures (shark, dolphin, whale) at L2 for about 8 fps. Faster machines
+  add creatures through the adaptive ladder either way. Possible speed-ups, none measured: draw
+  the original's quads as quads (one fill instead of two), a 68000 transform (C costs about 1250
+  cycles per vertex), a triangle fast path in `fill.s`, an L3 of about 12 polygons for far creatures,
+  and a QBlit queue so the CPU sets up the next triangle while the blitter fills. M2 measures them
+  before D1 is final.
+- **D2, original quirks:** the original shark wander flip is effectively a no-op and the sim is
+  per frame. Replicate the original's behaviour exactly, or fix the flip so the wandering looks as
+  intended? (Default: replicate, keep the reference model as the oracle.)
 
 ## 10. Production
 
@@ -246,6 +300,11 @@ and stated as untested in the readme, as Rubik's is.
 | M3 | Full screen, double buffering, palette, gradient, FLICKER, blitter path | FLICKER clean, BENCH recorded |
 | M4 | Simulation and scene polish, adaptive LOD, icons, README, `.readme`, release.sh | all gates, screenshots, Aminet checks |
 
+**M0 status (8.12.2026): done.** Branches `m0-meshes` (mesh extraction, LOD decimation, float
+reference model with a documented LCG, tests) and `m0-cost` (cost spike, triangle fuzz, `UCopList`
+check) are merged to `main`. Remaining M0 item: look at an L0/L1/L2 render side by side, and run the
+original for a look reference (not installed in WSL; not done).
+
 **Work split:** hardware-critical work (fill, blitter, swap timing, any assembly) is kept apart
 from everyday work (the C model, simulation, tools, docs) and from mechanical chores (gates,
 goldens, packaging); at most 2 emulator jobs at once (shared emulator lock).
@@ -254,8 +313,8 @@ goldens, packaging); at most 2 emulator jobs at once (shared emulator lock).
 `Short:` `Swimming sharks and whales screensaver` (38 characters). Name checked 8.12.2026: no
 `atlantissaver` package; the only Atlantis display packages are MorphOS/OS4 GL demos, not m68k.
 
-**Open items:** (1) frame rate is unknown until M0; (2) `UCopList` on 1.3 unverified; (3) triangle
-fill; (4) interpenetration artefacts; (5) the verbatim licence notices are pasted at release
+**Open items:** (1) D1 and D2 above; (2) the 70 percent frame rule is not met at 8 fps; (3) look
+check of L1/L2 meshes (thin tips lost); (4) interpenetration artefacts; (5) the verbatim licence notices are pasted at release
 time; (6) no real-hardware proof.
 
 ## Appendix: corrections to the first draft
@@ -277,3 +336,4 @@ time; (6) no real-hardware proof.
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 8.12.2026 | First specification, from the xscreensaver sources as read 8.12.2026 |
+| 0.2 | 8.12.2026 | M0 spike merged: measured costs (section 9), polygon/vertex corrections (891 / 652), position range, triangle top-vertex rule, `UCopList` proved, L2 default, decisions D1 and D2 |

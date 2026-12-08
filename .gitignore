@@ -5,3 +5,5 @@ dist/
 *.rom
 *.adf
 __pycache__/
+# cached copies of the original xscreensaver sources (never committed)
+.cache/

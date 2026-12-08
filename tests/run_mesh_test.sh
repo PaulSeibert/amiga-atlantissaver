@@ -1,12 +1,12 @@
 #!/bin/bash
 # Mesh test (TDD, SPEC section 7): counts per creature, groups preserved at every LOD,
 # no degenerate polygons, consistent winding, hexagons triangulated, notices in meshes.c.
-# Needs the original sources (read-only, never copied into the repo): ATL_SRC=/path/to/xss-src
+# The original sources (read-only, never copied into the repo) come from ATL_SRC when that folder
+# holds them, else from tools/fetch-original.sh (downloads into the gitignored .cache/xss/).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ATL_SRC=${ATL_SRC:-}
+ATL_SRC=$(tools/fetch-original.sh) || { echo "mesh test: original sources unavailable (see the message above)" >&2; exit 2; }
 export ATL_SRC
-[ -n "$ATL_SRC" ] && [ -f "$ATL_SRC/shark.c" ] || { echo "set ATL_SRC to the folder with the original atlantis sources" >&2; exit 2; }
 rm -rf build/mesh
 mkdir -p build/mesh
 python3 tools/mkmesh.py "$ATL_SRC" build/mesh --c build/mesh/meshes.c

@@ -1,0 +1,78 @@
+<p align="center">
+  <img src="docs/media/dps_logo_amiga.png" alt="Desert Palms Software" width="288">
+</p>
+
+<h1 align="center">Atlantissaver</h1>
+
+<p align="center">
+  <b>Swimming sharks, a dolphin and whales for the classic Amiga, Kickstart 1.3 and up.</b><br>
+  Freeware by Paul Seibert &middot; &copy; 2026 Desert Palms Software
+</p>
+
+> **Status: specified, not yet implemented.** The contract is [docs/SPEC.md](docs/SPEC.md).
+> No frame rate has been measured yet; the first milestone is a measuring spike. This README will
+> be rewritten with screenshots, a demo GIF, measured speeds and download links when 1.0 ships.
+
+---
+
+Atlantissaver is an Amiga port of the xscreensaver "atlantis" hack: four sharks, a dolphin and a
+mother and baby whale swim through a blue sea, their bodies rippling as they swim. It is the 3D
+sibling of [Rubiksaver](https://github.com/PaulSeibert/amiga-rubik-screensaver): C and 68000
+assembly, no FPU, fixed-point maths, a blitter polygon fill and true double buffering on a stock A500.
+
+## Contents
+
+- [Features](#features)
+- [Download and install](#download-and-install)
+- [Known limits](#known-limits)
+- [Building from source](#building-from-source)
+- [Testing](#testing)
+- [Repository layout](#repository-layout)
+- [Credits and license](#credits-and-license)
+
+## Features
+
+- The original's seven creatures with the original swim and steering behaviour (SPEC section 4).
+- Several levels of mesh detail chosen at run time from distance and measured frame time, so one
+  binary suits an A500 and an A1200.
+- Window and full-screen modes, `REPORT`, `BENCH`, `FLICKER` as in Rubiksaver.
+
+## Download and install
+
+Not released yet. The release will ship `Atlantissaver.lha` (Aminet `util/blank`),
+`Atlantissaver.readme` and a boot disk image.
+
+## Known limits
+
+Frame rate unknown until milestone M0; simplified meshes; no texture or surface light; painter's
+sort can show errors where two creatures overlap; not tested on real hardware.
+
+## Building from source
+
+`./build.sh` (needs Docker with `amigadev/crosstools:m68k-amigaos`, and Python 3). Not buildable
+until milestone M1 lands source in `src/`.
+
+## Testing
+
+Host model test against a Python reference, mesh and fill tests, boot-disk `REPORT`/`BENCH`/`FLICKER`
+on WinUAE KS1.3 and KS3.1 (SPEC section 7).
+
+## Repository layout
+
+```
+src/            C and assembly sources (milestone M1 onward)
+tests/          host tests, vamos fill test, boot-disk scripts
+tools/          mksin.py, mkmesh.py, ref_model.py, mkicon.py
+art/            icon art (placeholders until M4)
+docs/           SPEC.md, DEVELOPMENT.md, media/
+Atlantissaver.readme  Aminet readme (draft)
+```
+
+## Credits and license
+
+Freeware by Desert Palms Software. Based on the xscreensaver "atlantis" hack: see
+[LICENSE](LICENSE) for the original notices, which must stay with every copy.
+
+<p align="center">
+  <img src="docs/media/dps_logo_amiga.png" alt="Desert Palms Software" width="144">
+</p>

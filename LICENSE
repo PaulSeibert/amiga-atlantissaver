@@ -1,0 +1,97 @@
+Atlantissaver - an Amiga screensaver of swimming sharks and whales
+Copyright (c) 2026 Desert Palms Software. Written by Paul Seibert.
+All rights reserved, except as granted below.
+
+Atlantissaver is freeware.
+
+1. You may use Atlantissaver free of charge, for any purpose.
+
+2. You may copy and distribute the Atlantissaver release archive (Atlantissaver.lha) and the
+   Atlantissaver disk image, provided they are passed on complete and unchanged and no
+   money is charged for them beyond a reasonable fee for the media or for
+   download services. Atlantissaver may be included on Aminet, on magazine cover disks
+   and on CD-ROM, DVD and online collections of Amiga software.
+
+3. The source code in this repository is published so that others can study it,
+   learn from it and build Atlantissaver themselves. You may build it for your own use.
+   Please contact Desert Palms Software before distributing modified versions.
+
+4. The Desert Palms Software name and logo are the property of Desert Palms
+   Software and may not be used to promote other products without permission.
+
+Third-party origin
+------------------
+Atlantissaver is an independent Amiga port of the "atlantis" hack from the
+xscreensaver distribution (https://www.jwz.org/xscreensaver/). Its creature
+meshes, swimming animation and steering are derived from the original
+sources, which carry the notices reproduced below. They apply to the
+original material and to everything in Atlantissaver derived from it, and
+must stay in all copies. Nothing in this file restricts the rights those
+notices give. The grants above cover only the Amiga port written by
+Desert Palms Software.
+
+----- start of the original notices (copied unchanged from atlantis.c) -----
+
+Copyright (c) E. Lassauge, 1998.
+Permission to use, copy, modify, and distribute this software and its
+documentation for any purpose and without fee is hereby granted,
+provided that the above copyright notice appear in all copies and that
+both that copyright notice and this permission notice appear in
+supporting documentation.
+
+This file is provided AS IS with no warranties of any kind.  The author
+shall have no liability with respect to the infringement of copyrights,
+trade secrets or any patents by this file or any part thereof.  In no
+event will the author be liable for any lost revenue or profits or
+other special, indirect and consequential damages.
+
+The original code for this mode was written by Mark J. Kilgard
+as a demo for openGL programming.
+Copyright (c) Mark J. Kilgard, 1994.
+
+(c) Copyright 1993, 1994, Silicon Graphics, Inc.
+ALL RIGHTS RESERVED
+Permission to use, copy, modify, and distribute this software for
+any purpose and without fee is hereby granted, provided that the above
+copyright notice appear in all copies and that both the copyright notice
+and this permission notice appear in supporting documentation, and that
+the name of Silicon Graphics, Inc. not be used in advertising
+or publicity pertaining to distribution of the software without specific,
+written prior permission.
+
+THE MATERIAL EMBODIED ON THIS SOFTWARE IS PROVIDED TO YOU "AS-IS"
+AND WITHOUT WARRANTY OF ANY KIND, EXPRESS, IMPLIED OR OTHERWISE,
+INCLUDING WITHOUT LIMITATION, ANY WARRANTY OF MERCHANTABILITY OR
+FITNESS FOR A PARTICULAR PURPOSE.  IN NO EVENT SHALL SILICON
+GRAPHICS, INC.  BE LIABLE TO YOU OR ANYONE ELSE FOR ANY DIRECT,
+SPECIAL, INCIDENTAL, INDIRECT OR CONSEQUENTIAL DAMAGES OF ANY
+KIND, OR ANY DAMAGES WHATSOEVER, INCLUDING WITHOUT LIMITATION,
+LOSS OF PROFIT, LOSS OF USE, SAVINGS OR REVENUE, OR THE CLAIMS OF
+THIRD PARTIES, WHETHER OR NOT SILICON GRAPHICS, INC.  HAS BEEN
+ADVISED OF THE POSSIBILITY OF SUCH LOSS, HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE
+POSSESSION, USE OR PERFORMANCE OF THIS SOFTWARE.
+
+US Government Users Restricted Rights
+Use, duplication, or disclosure by the Government is subject to
+restrictions set forth in FAR 52.227.19(c)(2) or subparagraph
+(c)(1)(ii) of the Rights in Technical Data and Computer Software
+clause at DFARS 252.227-7013 and/or in similar or successor
+clauses in the FAR or the DOD or NASA FAR Supplement.
+Unpublished-- rights reserved under the copyright laws of the
+United States.  Contractor/manufacturer is Silicon Graphics,
+Inc., 2011 N.  Shoreline Blvd., Mountain View, CA 94039-7311.
+
+OpenGL(TM) is a trademark of Silicon Graphics, Inc.
+
+----- end of the original notices -----
+
+Silicon Graphics, Inc. is not connected with Atlantissaver, has not endorsed
+it, and its name is not used to promote it. "OpenGL" is a trademark of
+Silicon Graphics, Inc.
+
+Atlantissaver is provided "as is", without warranty of any kind, express or implied,
+including but not limited to the warranties of merchantability, fitness for a
+particular purpose and noninfringement. In no event shall the author or
+Desert Palms Software be liable for any claim, damages or other liability
+arising from the use of Atlantissaver.

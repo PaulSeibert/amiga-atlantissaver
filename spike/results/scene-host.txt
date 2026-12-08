@@ -1,0 +1,14 @@
+shark L0       P= 91 V= 74 (body  49) groups 4: bad indices 0, visible 46.5%, cull/normal mismatches 0, screen x 109..210 y 73..129
+shark L1       P= 45 V= 36 (body  29) groups 4: bad indices 0, visible 46.2%, cull/normal mismatches 0, screen x 108..210 y 80..129
+shark L2       P= 23 V= 18 (body  18) groups 4: bad indices 0, visible 48.8%, cull/normal mismatches 0, screen x 108..210 y 73..129
+dolphin L0     P=175 V=134 (body  97) groups 8: bad indices 0, visible 46.4%, cull/normal mismatches 0, screen x 99..220 y 77..136
+dolphin L1     P= 87 V= 70 (body  50) groups 8: bad indices 0, visible 45.4%, cull/normal mismatches 0, screen x 99..220 y 77..136
+dolphin L2     P= 44 V= 35 (body  27) groups 8: bad indices 0, visible 46.4%, cull/normal mismatches 0, screen x 98..220 y 69..136
+whale L0       P=155 V=117 (body  81) groups 8: bad indices 0, visible 43.5%, cull/normal mismatches 0, screen x 72..248 y 53..157
+whale L1       P= 78 V= 62 (body  41) groups 8: bad indices 0, visible 43.6%, cull/normal mismatches 0, screen x 72..248 y 67..157
+whale L2       P= 39 V= 31 (body  26) groups 8: bad indices 0, visible 44.4%, cull/normal mismatches 0, screen x 67..249 y 56..157
+bench M50      P= 50 V= 27 (body  27) groups 8: bad indices 0, visible 45.8%, cull/normal mismatches 0, screen x 75..244 y 68..154
+bench M100     P=100 V= 52 (body  52) groups 8: bad indices 0, visible 43.2%, cull/normal mismatches 0, screen x 75..244 y 68..154
+bench M200     P=200 V=102 (body 102) groups 8: bad indices 0, visible 42.2%, cull/normal mismatches 0, screen x 75..244 y 68..154
+bench M400     P=400 V=202 (body 202) groups 8: bad indices 0, visible 41.5%, cull/normal mismatches 5, screen x 75..244 y 68..154
+scene host check PASS

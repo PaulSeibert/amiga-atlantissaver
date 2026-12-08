@@ -1,0 +1,11 @@
+atlcost REPORT: exec 40.63 graphics 40.24, chip free 1010208, fast free 807896, AttnFlags 00000000
+R kick=k31 gfx=40
+blitter triangles: 1500 random triangles inside the buffer (rows 1..199), each drawn alone on pen 0
+  by blit_quad with the vertex repeated at each position (first, mid, last, top), and by the CPU (fill.s, top)
+  declined by blit_quad (one row): 34
+  blitter, repeat first/mid/last vs repeat top: 0 / 0 / 0 triangles differ
+  blitter (top) vs CPU (top): 45517 pixels differ in all, at most 289 in one triangle; 75 of them more than 2 px
+    from a CPU edge but within the shallowest edge's horizontal run (Bresenham vs DDA), 2 farther (interior)
+  checksum blitter 47DDAAE8, CPU 99C590A8
+R report n=1500 declined=34 rule0=0 rule1=0 rule2=0 diffpix=45517 maxpix=289 wide=77 interior=2 cs=47DDAAE8 csc=99C590A8
+blitter triangle check: FAIL

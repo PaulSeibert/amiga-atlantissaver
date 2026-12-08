@@ -1,0 +1,4 @@
+atlcost REPORT: exec 34.0 graphics 34.1, chip free 439344, fast free 331688, AttnFlags 00000000
+R kick=k13 gfx=34
+blitter triangles: 1500 random triangles inside the buffer (rows 1..199), each drawn alone on pen 0
+  by blit_quad with the vertex repeated at each position (first, mid, last, top), and by the CPU (fill.s, top)

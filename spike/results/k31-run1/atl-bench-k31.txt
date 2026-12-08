@@ -1,0 +1,94 @@
+atlcost BENCH: exec 40.63 graphics 40.24, chip free 968696, fast free 804960, AttnFlags 00000000
+R kick=k31 gfx=40
+display: 320x200x4 custom screen, swap by ScrollVPort
+calib add x20000: 13 ticks
+calib muls.w x20000: 24 ticks
+
+1. transform + project (9 muls.w rotation, 1 divs.w + 2 muls.w projection), C -O2
+   N=75: 640 frames in 431 ticks = 13.4 ticks/20 frames, 179.6 us/vertex
+R xform n=75 iters=640 ticks=431
+   N=150: 320 frames in 429 ticks = 26.8 ticks/20 frames, 178.8 us/vertex
+R xform n=150 iters=320 ticks=429
+   N=300: 160 frames in 428 ticks = 53.5 ticks/20 frames, 178.3 us/vertex
+R xform n=300 iters=160 ticks=428
+   N=600: 80 frames in 427 ticks = 106.7 ticks/20 frames, 177.9 us/vertex
+R xform n=600 iters=80 ticks=427
+
+2. swim deformation (sintab + muls.w per group, add per vertex)
+   shark (x + y): 38 mutable vertices, 4 groups: 4000 creatures in 284 ticks = 1.4 ticks/20, 1420.0 us/creature
+R deform kind=0 nmut=38 iters=4000 ticks=284
+   whale (y only): 64 mutable vertices, 8 groups: 4000 creatures in 338 ticks = 1.6 ticks/20, 1690.0 us/creature
+R deform kind=1 nmut=64 iters=4000 ticks=338
+
+3. back-face cull + shade + depth key (per triangle), then insertion sort of the visible ones
+   M=50 (V=27), visible avg 22.0: cull 4.3 ticks/20 (87.5 us/tri), cull+sort 6.0 ticks/20 (sort 77.9 us per visible)
+R cull m=50 iters=640 vis=14120 tcull=140 tsort=195
+   M=100 (V=52), visible avg 42.5: cull 8.4 ticks/20 (84.4 us/tri), cull+sort 14.1 ticks/20 (sort 133.8 us per visible)
+R cull m=100 iters=320 vis=13600 tcull=135 tsort=226
+   M=200 (V=102), visible avg 85.7: cull 16.7 ticks/20 (83.8 us/tri), cull+sort 38.8 ticks/20 (sort 258.0 us per visible)
+R cull m=200 iters=160 vis=13720 tcull=134 tsort=311
+   M=400 (V=202), visible avg 168.5: cull 33.2 ticks/20 (83.1 us/tri), cull+sort 118.2 ticks/20 (sort 504.3 us per visible)
+R cull m=400 iters=80 vis=13485 tcull=133 tsort=473
+
+4. triangle fill, top vertex repeated (quad filler); frames of 50 triangles, pens 1..8
+   class 30: 64 triangles, mean 41.6 pixels
+R triset a=30 pix=2663 n=64
+   class 100: 64 triangles, mean 119.8 pixels
+R triset a=100 pix=7673 n=64
+   class 300: 64 triangles, mean 334.3 pixels
+R triset a=300 pix=21401 n=64
+   class 800: 64 triangles, mean 856.0 pixels
+R triset a=800 pix=54785 n=64
+   OwnBlitter+WaitBlit+DisownBlitter x1000: 4 ticks (80.0 us each)
+R ownblit n=1000 ticks=4
+   area 30 (41.6 px) CPU     flat  : 2000 tris in 179 ticks = 1790.0 us/tri (43.0 us/pixel)
+R fill a=30 pix10=416 blit=0 dith=0 n=2000 ticks=179 declined=0
+   area 30 (41.6 px) CPU     dither: 2000 tris in 179 ticks = 1790.0 us/tri (43.0 us/pixel)
+R fill a=30 pix10=416 blit=0 dith=1 n=2000 ticks=179 declined=0
+   area 30 (41.6 px) blitter flat  : 2000 tris in 111 ticks = 1110.0 us/tri (26.7 us/pixel)
+R fill a=30 pix10=416 blit=1 dith=0 n=2000 ticks=111 declined=0
+   area 30 (41.6 px) blitter dither: 2000 tris in 114 ticks = 1140.0 us/tri (27.4 us/pixel)
+R fill a=30 pix10=416 blit=1 dith=1 n=2000 ticks=114 declined=0
+   area 100 (119.8 px) CPU     flat  : 1600 tris in 202 ticks = 2525.0 us/tri (21.1 us/pixel)
+R fill a=100 pix10=1198 blit=0 dith=0 n=1600 ticks=202 declined=0
+   area 100 (119.8 px) CPU     dither: 1600 tris in 201 ticks = 2512.5 us/tri (21.0 us/pixel)
+R fill a=100 pix10=1198 blit=0 dith=1 n=1600 ticks=201 declined=0
+   area 100 (119.8 px) blitter flat  : 1600 tris in 104 ticks = 1300.0 us/tri (10.8 us/pixel)
+R fill a=100 pix10=1198 blit=1 dith=0 n=1600 ticks=104 declined=0
+   area 100 (119.8 px) blitter dither: 1600 tris in 110 ticks = 1375.0 us/tri (11.5 us/pixel)
+R fill a=100 pix10=1198 blit=1 dith=1 n=1600 ticks=110 declined=0
+   area 300 (334.3 px) CPU     flat  : 1000 tris in 192 ticks = 3840.0 us/tri (11.5 us/pixel)
+R fill a=300 pix10=3343 blit=0 dith=0 n=1000 ticks=192 declined=0
+   area 300 (334.3 px) CPU     dither: 1000 tris in 192 ticks = 3840.0 us/tri (11.5 us/pixel)
+R fill a=300 pix10=3343 blit=0 dith=1 n=1000 ticks=192 declined=0
+   area 300 (334.3 px) blitter flat  : 1000 tris in 85 ticks = 1700.0 us/tri (5.1 us/pixel)
+R fill a=300 pix10=3343 blit=1 dith=0 n=1000 ticks=85 declined=0
+   area 300 (334.3 px) blitter dither: 1000 tris in 90 ticks = 1800.0 us/tri (5.4 us/pixel)
+R fill a=300 pix10=3343 blit=1 dith=1 n=1000 ticks=90 declined=0
+   area 800 (856.0 px) CPU     flat  : 600 tris in 169 ticks = 5633.3 us/tri (6.6 us/pixel)
+R fill a=800 pix10=8560 blit=0 dith=0 n=600 ticks=169 declined=0
+   area 800 (856.0 px) CPU     dither: 600 tris in 170 ticks = 5666.7 us/tri (6.6 us/pixel)
+R fill a=800 pix10=8560 blit=0 dith=1 n=600 ticks=170 declined=0
+   area 800 (856.0 px) blitter flat  : 600 tris in 75 ticks = 2500.0 us/tri (2.9 us/pixel)
+R fill a=800 pix10=8560 blit=1 dith=0 n=600 ticks=75 declined=0
+   area 800 (856.0 px) blitter dither: 600 tris in 81 ticks = 2700.0 us/tri (3.2 us/pixel)
+R fill a=800 pix10=8560 blit=1 dith=1 n=600 ticks=81 declined=0
+
+5. clear of the hidden 32000-byte buffer
+   BltClear(32000 bytes, wait) x100: 62 ticks = 12.4 ticks/20, 12400.0 us each
+R clear kind=bltclear n=100 ticks=62
+   BltClear per plane (4 x 8000, wait) x100: 69 ticks = 13.8 ticks/20, 13800.0 us each
+R clear kind=bltclear4 n=100 ticks=69
+   BltClear(32000 bytes, no wait) x100 (each call waits for the previous): 62 ticks
+   BltBitMap copy of a background 320x200x4 x100: 131 ticks = 26.2 ticks/20, 26200.0 us each
+R clear kind=copybg n=100 ticks=131
+   CPU clear (move.l loop, C) x20: 13 ticks, 13000.0 us each
+R clear kind=cpu n=20 ticks=13
+
+6. buffer swap (Rubik's methods), 100 swaps each, nothing drawn
+   MakeScreen+RethinkDisplay: 100 swaps in 242 ticks (48.4 ticks/20), 2.42 vertical blanks per swap, call took 4/236/311 lines (min/avg/max), RethinkDisplay spanned a vertical blank 101/100
+R swap method=0 n=100 ticks=242 vb=242 straddle=0
+   ScrollVPort+WaitTOF: 100 swaps in 100 ticks (20.0 ticks/20), 1.00 vertical blanks per swap, call took 76/76/80 lines (min/avg/max), ran into the next frame 0/100
+R swap method=1 n=100 ticks=100 vb=100 straddle=0
+
+BENCH done

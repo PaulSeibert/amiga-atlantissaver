@@ -1,0 +1,23 @@
+tri_test: triangle as a quad with a repeated vertex vs fr_tri; rule that must match: top
+320x200x4, 300000 triangles, quad filler C fr_quad (host) (0 of 1500000 quads drawn by fill.s itself):
+  repeat first : 146 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 146, other 0)
+  repeat mid   : 137 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 137, other 0)
+  repeat last  : 145 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 145, other 0)
+  repeat top   : 0 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 0, other 0)
+  repeat bottom: 428 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 428, other 0)
+  quad filler vs fr_quad on the repeat-top quads: 0 differ
+272x136x2, 300000 triangles, quad filler C fr_quad (host) (0 of 1500000 quads drawn by fill.s itself):
+  repeat first : 38 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 38, other 0)
+  repeat mid   : 33 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 33, other 0)
+  repeat last  : 32 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 32, other 0)
+  repeat top   : 0 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 0, other 0)
+  repeat bottom: 103 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 103, other 0)
+  quad filler vs fr_quad on the repeat-top quads: 0 differ
+17x40x2, 150000 triangles, quad filler C fr_quad (host) (0 of 750000 quads drawn by fill.s itself):
+  repeat first : 2 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 2, other 0)
+  repeat mid   : 4 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 4, other 0)
+  repeat last  : 3 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 3, other 0)
+  repeat top   : 0 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 0, other 0)
+  repeat bottom: 9 differ from fr_tri (first diff on top row 0, middle vertex row 0, bottom row 9, other 0)
+  quad filler vs fr_quad on the repeat-top quads: 0 differ
+tri test PASS (rule top)

@@ -111,3 +111,70 @@ runs it in its own WinUAE per Kickstart under the shared lock (`~/claude-tmp/emu
 `ATL_REPORT_FILE=build/emu/k13/atl-report-k13.txt tests/run_report_test.sh` diffs the REPORT
 against the host. `ATL_SEQ="FILLDIAG" tests/emu/run.sh k13` runs only one command (FILLDIAG: `fill.s`
 against the C filler quad by quad).
+
+## Recorded results (9.12.2026, WinUAE cycle-exact A500, code of commit a8f8a78)
+
+`BENCH` on KS1.3 (the shell, `tests/emu/run.sh k13`), verbatim:
+
+```
+atlantissaver BENCH, Kickstart k13, 40 frames per timing, 3 creatures (shark, dolphin, mother whale) in view
+sim: 500 ticks of all 7 creatures: 720 ticks = 28800.0 us per tick
+   atan2_a 800.0 us, hyp_l 900.0 us, sin30+cos30 300.0 us per call pair (checksum -324070867)
+L2 blitter: 40 frames in 280 ticks = 7.1 fps; 3 creatures, 109 polygons, 53 filled, 72 vertices per frame
+   ticks per 20 frames: 140
+   time split per frame (us): transform + deform 36000, clear 14000, cull + shade + sort 35000, fill 55000
+L2 CPU fill: 40 frames in 365 ticks = 5.5 fps; 3 creatures, 109 polygons, 53 filled, 72 vertices per frame
+   ticks per 20 frames: 182
+L1 blitter: 40 frames in 473 ticks = 4.2 fps; 3 creatures, 221 polygons, 107 filled, 133 vertices per frame
+   ticks per 20 frames: 236
+L0 blitter: 40 frames in 882 ticks = 2.3 fps; 3 creatures, 439 polygons, 205 filled, 315 vertices per frame
+   ticks per 20 frames: 441
+L3 blitter: 40 frames in 161 ticks = 12.4 fps; 3 creatures, 42 polygons, 21 filled, 41 vertices per frame
+   ticks per 20 frames: 80
+auto blitter: 40 frames in 281 ticks = 7.1 fps; 3 creatures, 109 polygons, 53 filled, 72 vertices per frame
+   ticks per 20 frames: 140
+kernel counters: blitter polygons 17347, CPU polygons 2140
+real loop, seed 1: 60 frames in 632 ticks = 4.7 fps; 295 sim ticks run of 621 due (47 percent of real time); 22 polygons drawn per frame
+```
+
+`BENCH` on KS3.1, verbatim:
+
+```
+atlantissaver BENCH, Kickstart k31, 40 frames per timing, 3 creatures (shark, dolphin, mother whale) in view
+sim: 500 ticks of all 7 creatures: 720 ticks = 28800.0 us per tick
+   atan2_a 800.0 us, hyp_l 850.0 us, sin30+cos30 300.0 us per call pair (checksum -324070867)
+L2 blitter: 40 frames in 253 ticks = 7.9 fps; 3 creatures, 109 polygons, 53 filled, 72 vertices per frame
+   ticks per 20 frames: 126
+   time split per frame (us): transform + deform 36000, clear 9500, cull + shade + sort 34500, fill 46500
+L2 CPU fill: 40 frames in 354 ticks = 5.6 fps; 3 creatures, 109 polygons, 53 filled, 72 vertices per frame
+   ticks per 20 frames: 177
+L1 blitter: 40 frames in 436 ticks = 4.6 fps; 3 creatures, 221 polygons, 107 filled, 133 vertices per frame
+   ticks per 20 frames: 218
+L0 blitter: 40 frames in 831 ticks = 2.4 fps; 3 creatures, 439 polygons, 205 filled, 315 vertices per frame
+   ticks per 20 frames: 415
+L3 blitter: 40 frames in 143 ticks = 14.0 fps; 3 creatures, 42 polygons, 21 filled, 41 vertices per frame
+   ticks per 20 frames: 71
+auto blitter: 40 frames in 254 ticks = 7.9 fps; 3 creatures, 109 polygons, 53 filled, 72 vertices per frame
+   ticks per 20 frames: 127
+kernel counters: blitter polygons 17347, CPU polygons 2140
+real loop, seed 1: 60 frames in 614 ticks = 4.9 fps; 295 sim ticks run of 603 due (48 percent of real time); 22 polygons drawn per frame
+```
+
+`FLICKER` on KS1.3 and KS3.1, verbatim:
+
+```
+double-buffered, MakeScreen + RethinkDisplay: 150 frames in 1202 ticks = 6.2 fps (blitter filler on), screen top at raster line 44
+  swap call (start -> done) takes 0/180/311 raster lines min/avg/max, starts at lines 256..0
+  vertical blanks per swap 1.08; RethinkDisplay spanned a vertical blank (no extra WaitTOF): 150/150 -> FLICKER clean (new copper list takes effect at a frame start)
+ScrollVPort needs graphics V39: skipped on this Kickstart
+double-buffered, MakeScreen + RethinkDisplay: 150 frames in 1488 ticks = 5.0 fps (blitter filler on), screen top at raster line 44
+  swap call (start -> done) takes 5/89/312 raster lines min/avg/max, starts at lines 111..285
+  vertical blanks per swap 3.62; RethinkDisplay spanned a vertical blank (no extra WaitTOF): 150/150 -> FLICKER clean (new copper list takes effect at a frame start)
+double-buffered, ScrollVPort + WaitTOF: 150 frames in 1201 ticks = 6.2 fps (blitter filler on), screen top at raster line 44
+  swap call (start -> done) takes 76/76/80 raster lines min/avg/max, starts at lines 93..52
+  vertical blanks per swap 1.91; ScrollVPort calls that ran into the next frame: 0/150 -> FLICKER clean
+```
+
+`REPORT` (125 lines) is byte-identical to `build/report-host.txt` on both Kickstarts
+(`ATL_REPORT_FILE=... tests/run_report_test.sh`) and under vamos (`tests/run_vamos_report_test.sh`, no emulator).
+Executable 69,696 bytes. Screenshots looked at: `build/emu/k13/shot-*.png`, `build/emu/k31/shot-*.png`.

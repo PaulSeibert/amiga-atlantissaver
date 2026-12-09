@@ -53,9 +53,25 @@ The original is the "atlantis" hack in xscreensaver (`hacks/glx/atlantis.c`, `sh
 - Opens as a window on the Workbench screen; `F` toggles a full-screen 16-colour custom screen.
 - Keys: `F` window / full screen, `Space` pause, `Esc`/`Q` quit, close gadget quits, mouse click
   quits in full screen. Title bar shows the frame rate.
-- Command line: `atlantissaver` window; `atlantissaver FULL` starts full screen;
+- **Hotkeys (M5, `src/keys.c`, the same in both modes):** `1`..`7` (main row or keypad) that many creatures, `+` / `-`
+  one more / fewer (1..7; the US and German key positions and the keypad); the scene restarts with them, as
+  xscreensaver restarts a hack when its options change. Scenes (`keys_scene`): 1 the shark, 2 + the dolphin, 3 (D1,
+  default) + the mother whale, 4 / 5 / 6 with 2 / 3 / 4 sharks (the original's `-num_sharks`), 7 all, the baby
+  included. Sharks are always ticked (they share the random numbers); in scenes 1 and 2 the whale and dolphin that
+  are not drawn are not ticked either (they use no random numbers after the start, so the shark stays exact: host
+  test). `L` level of detail: auto, L0, L1, L2, L3, auto. `P` palette style 1, 2, 0 (section 5.5). `G` water: on
+  graphics V39+ style 2 <-> 3; below V39 style 3 (default, `MakeScreen` + `RethinkDisplay`) <-> style 2 with `SCROLL`
+  (ScrollVPort; the KS1.3 finding of section 5.5 stands: the full gradient on the old swap costs 1.6 fps, so G never
+  selects that). `H`, `Help` or `?` (shift + the US "/" or the German "-" key) help: in full screen eight lines of
+  text in pen 15 for 10 s (drawn only while shown, so it costs nothing otherwise), in a window the keys in the title,
+  and in the CLI it was started from. After a key that changes a setting, full screen shows a status line for 3 s
+  (at most 38 characters: the text has no clipping) and the window title shows it. `G` reopens the full screen (the
+  copper list is rebuilt), `P` reloads the pens (`LoadRGB4`, or the dithered Workbench pens in a window).
+- Command line: `atlantissaver` window; `atlantissaver FULL` starts full screen; `SCENE 1..7`, `LOD n`, `WATER 2|3`,
+  `SCROLL` set the starting values of the hotkeys;
   `REPORT` prints a deterministic self-test; `BENCH` times the renderer headlessly;
-  `FLICKER` (full screen) logs raster lines per swap; `NOBLIT` forces the CPU filler.
+  `FLICKER` (full screen) logs raster lines per swap; `NOBLIT` forces the CPU filler; `KEYS` (measurement build)
+  presses every hotkey through input.device and logs what each did.
 - The scene runs forever. Same random seed option for tests: `SEED n`.
 - **Stretch (not 1.0):** start after N minutes idle using our own input handler (priority 51+,
   `IND_ADDHANDLER`, signal a task from the handler; **no commodities.library** on 1.3). Rubik has

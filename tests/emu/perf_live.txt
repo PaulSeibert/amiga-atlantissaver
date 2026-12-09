@@ -1,0 +1,8 @@
+# tests/emu/check_perf.py thresholds (WinUAE cycle-exact; fps). M4 baseline (run m5-r1, KS1.3, the M4 renderer and
+# swap with the M5 hotkeys): live D1 8.5, live 5 5.0, live 7 3.6; BENCH real loop D1 11.4, posed worst case 6.8,
+# render-only L2 8.4. Raised in the commit that earns them (red on the run before).
+k13 live    3  9.3      # M5 target: the sim inside the KS1.3 swap (swap task) + the exact C speed-ups
+k13 loop    3  1  7.2   # the posed worst case (no display swap in BENCH: the C speed-ups alone)
+k13 render  0  8.8      # render only, L2 posed
+k31 live    3  9.5
+k31 loop    3  1  8.1

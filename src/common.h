@@ -35,6 +35,8 @@ extern struct BitMap sbm[2];
 extern UBYTE *sbuf[2];
 extern int back;                        /* the buffer being drawn (the hidden one) */
 extern int swap_scroll;                 /* 1 = ScrollVPort + WaitTOF, 0 = MakeScreen + RethinkDisplay */
+#define SWAP_ASYNC_DEFAULT 0             /* M5: 1 = the KS1.3 swap in its own task */
+extern int swap_async;                  /* 1 (M5): below V39 MakeScreen + RethinkDisplay run in a swap task */
 extern int scroll_v33;                  /* 1 (option SCROLL): ScrollVPort below V39 too; 0 (default): MakeScreen + RethinkDisplay */
 extern int svp_lines, nstraddle, nskip;
 extern long nvb;
@@ -45,5 +47,7 @@ int disp_open(const UWORD *pal16, int gradient);   /* shows sbm[0], back = 1; sw
 ULONG disp_cop_bpl1(void);                          /* BPL1PT in the running copper list (checks only) */
 void disp_close(void);
 void disp_swap(SwapLog *lg);            /* show sbm[back] (waits for the frame), then back ^= 1 */
+void disp_swap_begin(SwapLog *lg);      /* the first half: hand sbm[back] to the display, back ^= 1 (no wait) */
+void disp_swap_end(SwapLog *lg);        /* the second half: wait until it is shown (the new back is free) */
 
 #endif

@@ -4,7 +4,9 @@ Status: milestones M0 (spike), M1 (meshes, reference model) and M2 (C core, rend
 full-screen shell) are in; M3 integration (branch `m3-int`) adds the 68000 kernels behind the kernel
 boundary, the scene setting (D1 = the original's `-num_sharks 1`), a libgcc-free simulation tick and the
 water gradient fix. M4 (branch `m4-gradient`) replaces the ten water bands with a per-line copper gradient
-(section "Water gradient (M4)" below). The contract is [SPEC.md](SPEC.md); the README covers building and release.
+(section "Water gradient (M4)" below). M5 (branch `m5-keys`) adds the runtime hotkeys, the A1200 preset and
+measurements, and bit-exact speed-ups (section "M5" below). The contract is [SPEC.md](SPEC.md); the README covers
+building and release.
 
 ## Design rules
 
@@ -118,6 +120,8 @@ model 3 s, render 2 s, report 1 s, vamos report 9 s, vamos fill 34 s: about 65 s
 | `run_report_test.sh` | the `REPORT` text on the host: deterministic, frame checksums equal the render goldens; `ATL_REPORT_FILE=` diffs an Amiga `REPORT` output against it |
 | `run_vamos_report_test.sh` | the `REPORT` of two 68000 builds under vamos (C kernels, and the assembly kernels of ATL_ASM) equals the host's |
 | `run_kasm_test.sh` | the 68000 kernels against the C references through the dispatchers (`k_asm` 1 vs 0): random and extreme inputs on every mesh and LOD; the `k_blit_tri_xy` entry on the software blitter; `KSTUB=1` must fail |
+| `run_keys_test.sh` | (M5) the hotkeys: every key, the scenes of 1..7 creatures against the original's `-num_sharks` scenes, what each setting changes in a frame, the longest status line; `KEYS_STUB=1` must fail |
+| `run_perf_test.sh` | (M5, not in `run-all-host.sh`: 2 minutes) 68000 cycles of the hot pieces under vamos against `tests/perf_budget.txt` |
 | `run_palette_preview.sh` | (dev tool) host pictures of the full-screen scene with the water gradient per palette style, `build/palette/` |
 | `prof/run_prof.sh` | (dev tool) 68000 cycles per piece under vamos (`prof/vcyc.py` sums the CPU core's cycles; `PROF_ASM=1` with the kernels); `prof/histo.py` attributes a `vamos -I` trace to functions |
 
@@ -128,9 +132,15 @@ would too). The dolphin and the whales have no decisions and are compared over 8
 
 ## Emulator tests (boot disk, `tests/emu/`)
 
-`tests/emu/run.sh [k13] [k31]` builds `build/atl-m2.adf` (our program and a startup sequence only) and
-runs it in its own WinUAE per Kickstart under the shared lock (`ATL_EMU_LOCK`, a file path that every emulator job of the machine uses): `REPORT`,
-`BENCH`, `FLICKER`, `SHOTS`, then the done marker. Results land in `build/emu/<tag>/`
+`tests/emu/run.sh [k13] [k31] [a12]` builds `build/atl-m2.adf` (our program and a startup sequence only) and
+runs it in its own WinUAE per machine under the shared lock (`ATL_EMU_LOCK`, a file path that every emulator job of the machine uses): `REPORT`,
+`BENCH`, `FLICKER`, `SHOTS`, `KEYS` (M5), then the done marker. `a12` (M5) is a stock A1200: 68EC020 at 14 MHz
+cycle-exact, AGA, Kickstart 3.1, 2 MB chip, no fast RAM (`tests/emu/presets/atl-m2-a12.uae`; the program names its
+files `a12` when it runs on a 68020 with exec V40). The whole sequence takes about 22 minutes on KS1.3: set
+`ATL_TIMEOUT` (the runner's default is 1200 s; M5 ran with 2700). After the runs, `run.sh` checks the KEYS logs with
+`tests/emu/check_keys.py`; `tests/emu/check_perf.py build/emu/TAG TAG` checks the frame rates against
+`tests/emu/perf_live.txt`. Never kill the background shell of a run: in WSL that ends the whole process tree, the
+`flock` and the PowerShell runner too, and leaves its WinUAE running without anyone to close it (happened in M5). Results land in `build/emu/<tag>/`
 (`atl-report-<tag>.txt`, `atl-bench-<tag>.txt`, `atl-flicker-<tag>.txt`, `shot-*.png`).
 `ATL_REPORT_FILE=build/emu/k13/atl-report-k13.txt tests/run_report_test.sh` diffs the REPORT
 against the host. `ATL_SEQ="FILLDIAG" tests/emu/run.sh k13` runs only one command (FILLDIAG: `fill.s`
@@ -140,7 +150,7 @@ The presets boot `J:\amiga\share\atl-m2.adf`, so the runner refuses `ATL_SHARE=n
 disk and measured the old program). The runner builds with `ATL_MEASURE=1`: `FLICKER` then also measures the water's
 copper cost (`MakeScreen` + `RethinkDisplay` per number of copper pairs), the memory round trip of open/draw/close,
 and whether `ScrollVPort` reaches the copper list; `SHOTS` adds the M3 bands, the full gradient, the second frame
-after opening and `SCROLL`. Release and demo builds leave it off (executable 80,716 bytes; measurement 83,832).
+after opening and `SCROLL`. Release and demo builds leave it off (executable 77,508 bytes at M5, M4 80,716; measurement 84,128).
 
 ## Recorded results (9.12.2026, WinUAE cycle-exact A500, code of commit a8f8a78)
 
@@ -276,3 +286,105 @@ Recorded results (final build, `tests/emu/results/m4-final`; earlier runs `m4-r2
 
 Host suite after the last edit: all 9 tests pass (`tests/run-all-host.sh`, about 90 s). Executable: release 80,716
 bytes (`./build.sh`), measurement build 83,832 (`ATL_MEASURE=1`, what `tests/emu/run.sh` builds).
+
+## M5 (9.12.2026, branch `m5-keys`): hotkeys, A1200, speed
+
+### Hotkeys (`src/keys.c`, SPEC section 3)
+
+`keys.c` is pure C: `keys_apply` turns a raw key code (and shift) into the new settings and a set of actions
+(`KA_SCENE`, `KA_LOD`, `KA_PALETTE`, `KA_WATER`, `KA_HELP`, `KA_FULL`, `KA_PAUSE`, `KA_QUIT`); `main.c apply_key`
+carries them out (restart the scene, `cfg.lod`, `render_palette` + `LoadRGB4` or the window's dithered pens, reopen
+the screen for the water copper list, the help and status text). `keys_scene(n)` gives the scene of n creatures; 3,
+5 and 7 are M3's scenes bit for bit (host test).
+
+Tests:
+- `tests/run_keys_test.sh` (host): every key against its documented effect, the scenes against the original's
+  `-num_sharks` scenes (300 ticks, the sharks equal), and what the settings change in a frame (vertices per LOD,
+  creatures drawn, pens per palette style, 9 or 97 water copper changes), the longest status line. Red with
+  `KEYS_STUB=1` (the pre-M5 behaviour: 105 of 196 checks failed).
+- `atlantissaver KEYS` (measurement build, `tests/emu/check_keys.py`): real key presses through input.device
+  (`IND_WRITEEVENT`, own reply port, no amiga.lib), so they take the keyboard's path (input handlers, Intuition,
+  `RAWKEY`). 47 steps in a window and after `F` in full screen, then a run that quits by a mouse click. Each step
+  logs the settings, the shown and ticked creatures, the renderer's LOD, the pens in the screen's colour map, the
+  water copper list and swap ("R key"), and six frames later the polygons and vertices drawn (checked against the
+  mesh counts at that LOD), pen-15 text pixels in the help and status areas and left of x 8, the window title and
+  the sim ticks (pause) ("R frame"). The checker keeps its own model of the keys (independent of `keys.c`).
+- FLICKER's memory round trip repeats with every hotkey between frames (`R memtrip-keys`, after one warm-up cycle).
+
+Found on WinUAE by these tests and fixed:
+- Text drawn with `Text()` into a bitmap RastPort without a layer is not clipped: a line past x 319 wraps into the
+  next raster row and garbles the start of that row (the first status line had 41 characters). Lines are now at
+  most 38 characters, fitted with `TextLength`, and the KEYS log counts pen-15 pixels left of x 8.
+- On the A1200 (KS3.1) `GfxBase->DefaultFont` drew wider than 8 pixels a character, so even 38 characters wrapped:
+  the overlay opens ROM topaz 8 with `OpenFont` (no diskfont.library needed on 1.3).
+- An injected click did not quit: the 320 x 200 screen leaves the screen behind it visible and clickable below line
+  200 on PAL; the test moves the pointer onto the screen first (`IEQUALIFIER_RELATIVEMOUSE`).
+- The round trip with every hotkey lost 6,944 bytes over 3 cycles on the A1200, not a multiple of 3, and 0 on KS1.3:
+  one-time system allocations (which one is unverified: the first `Text()` of the program or the CLI console that
+  prints the help); measured after one warm-up cycle now (`warmup=` logs that cycle's share).
+
+### Build: cold code at `-Os`
+
+`main.c`, `keys.c`, `common.c` and `report.c` are compiled with `-Os` (the shell, the tests and the swap; nothing
+per pixel or per vertex): release 80,716 -> 71,940 bytes before the hotkeys, REPORT unchanged on all three machines.
+
+### Speed (perf gates first, then the change)
+
+`tests/run_perf_test.sh` runs the 68000 cycle profile (vamos, no wait states, assembly kernels) against
+`tests/perf_budget.txt`; vamos cycle counts are deterministic, so a budget set below the old code is a red test.
+`tests/emu/check_perf.py` checks a WinUAE run's live FLICKER and BENCH frame rates against `tests/emu/perf_live.txt`
+(red on the run before the change). Each change below is its own commit and keeps every bit (33 render goldens,
+REPORT on the host, under vamos and on the Kickstarts, the model test, the kernel fuzz):
+
+| Change | vamos 68000 (three posed creatures at L2) |
+|---|---|
+| `atan2_a` / `hyp_l`: one-shift normalisation (highest bit from a 16-entry table) and a restoring division with a halving divisor (M4 used udiv_small's variable shifts, three per quotient bit) | atan2 448 -> 325 us, hyp 470 -> 346 us, D1 tick 3713 -> 3342 us |
+| matrices: `rot_mul` multiplies only the two columns a rotation changes (6 products instead of 27), no `(axis + 1) % 3` (two `__modsi3` per rotation) | render_project 28.4 -> 24.3 ms |
+| swim offsets: one phase base per creature (`a0 + RRAD_A * off_i`, exact), sine and terms inlined | deform_offsets 6.88 -> 4.55 ms, render_project -> 22.0 ms |
+| depth sort: the key moves with its index | render_frame without fills 50.55 -> 50.03 ms |
+
+Emulator-only changes (no blitter or display under vamos):
+- **The clear overlaps the first creature's math.** M4 called `k_fill_begin` (OwnBlitter + WaitBlit) before
+  `render_frame`, so every frame waited for the 32,000-byte `BltClear` before any math: M4's BENCH time split added up
+  to the whole frame (31 + 14 + 33 + 41 = 119 ms = 1 / 8.4 fps). The blitter is now owned at the first fill.
+- **The swap in two halves.** `disp_swap_begin` hands the buffer to the display, `disp_swap_end` waits until it shows;
+  `run()` and the FLICKER live passes tick the simulation in between. With ScrollVPort (V39+, `SCROLL`) that is the
+  WaitTOF time. On KS1.3 `MakeScreen` + `RethinkDisplay` take a whole frame (M4: 312 raster lines); they run in a
+  swap task of priority main + 1 (`SWAP_ASYNC_DEFAULT`), so the main task ticks meanwhile if the call sleeps. FLICKER
+  keeps a live D1 pass in M4's order for the comparison in the same run.
+- **68020+: the blitter filler** (`k_blit020`, M5 default 1). Rubik turned it off on a 68020 ("the CPU wins"); on
+  the A1200 the blitter won (below).
+
+Tried and not kept: a pointer version of the sort (gcc turned the shifting loop into `memmove` calls and computed the
+loop bound with `__mulsi3`: slower than M4; the kept version is index based and built without
+`tree-loop-distribute-patterns`); `muls.w` for the swim term (slower under gcc's code).
+
+Not retried (recorded earlier, skill `polygon-3d-lessons.md`): QBlit-style pipelining of the blitter set-up, XOR
+merging of triangle pairs, dirty-rectangle clear, clearing by background copy, skipping tiny triangles.
+
+### Recorded results M5 (9.12.2026, WinUAE cycle-exact; `tests/emu/results/m5-r1`, `-r2`, `-r3`)
+
+KS1.3 and KS3.1 are the A500 presets (KS3.1: A600-class ECS, 68000), A1200 = 68EC020 14 MHz, AGA, KS3.1, 2 MB chip.
+"M4" is m5-r1 (KS1.3: the M4 renderer and swap with the hotkeys) or the M4 records above; "r2" the exact C speed-ups
+with the M4 swap; "M5" is m5-r3.
+
+| | KS1.3 M4 / M5 | KS3.1 M4 / r2 / M5 | A1200 r2 / M5 |
+|---|---|---|---|
+| Live D1 (FLICKER, full screen, sim in real time) | 8.5 / **11.3** fps | 8.9 / 9.6 / **12.6** | 16.3 / **21.9** |
+| Live D1, M4's swap order, same run | - / 10.0 | - / - / 11.0 | - / 17.1 |
+| Live scene 5 / 7 | 5.0 / 3.6 -> 6.4 / 4.2 | 5.2 / 3.6 -> 6.8 / 4.4 | 12.8 / 8.8 -> 18.1 / 13.1 |
+| Live D1 with `SCROLL` | 8.2 -> 9.8 | - | - |
+| BENCH D1 real loop (no swap) | 11.4 -> 14.6 | 12.6 / 13.9 / 15.7 | 24.9 -> 36.7 |
+| BENCH posed worst case (all three in view) | 6.8 -> **8.2** | 7.7 / 8.4 / 9.3 | 14.4 -> 20.1 |
+| BENCH render only, L2 posed | 8.4 -> 10.0 | 9.6 / 10.3 / 11.4 | 15.5 -> 21.5 (CPU filler 16.3) |
+| BENCH L1 / L0 / L3 | - | 6.2 / 3.1 / 22.5 (M5) | 13.5 / 7.6 / 37.7 (M5) |
+| One D1 tick | 4.0 -> 3.6 ms | 4.0 -> 3.6 ms | 1.28 ms |
+| REPORT vs host | byte-identical | byte-identical | byte-identical |
+| FLICKER | clean | clean | clean |
+| KEYS (`check_keys.py`) | 876 checks, 0 failed | 829 checks, 0 failed | see below |
+| Memory: open/draw/close x3; with every hotkey | 0 / 0 (warm-up 0) | 0 / 0 (warm-up 6,944) | 0 / 0 (warm-up 6,944) |
+
+The M5 time split of a posed KS1.3 frame (BENCH; the parts overlap now, so they no longer add up to the frame):
+transform + deform 24.0 ms (M4 31), clear 13.5, cull + shade + sort 22.0 (M4 33; it now also holds the wait for the
+clear's rest), fill 40.5 (M4 41). The fill (the blitter triangle set-up, about 590 us of CPU per triangle) is the
+largest cost left; the 12.5 fps stretch goal is met on KS3.1 (12.6) and not on KS1.3 (11.3).

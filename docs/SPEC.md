@@ -1,6 +1,6 @@
 # Atlantissaver: SPEC
 
-Status: **v0.5, 9.12.2026: milestones M0 to M3 are built and measured (68000 kernels, live D1 at real time); M4 so far: the per-line water gradient (section 5.5). Adaptive LOD is not built.** Written 8.12.2026. This is the contract. If an
+Status: **v0.6, 9.12.2026: milestones M0 to M3 are built and measured (68000 kernels, live D1 at real time); M4 so far: the per-line water gradient (section 5.5); M5: runtime hotkeys (section 3), the A1200 measured, live D1 11.3 fps on KS1.3 (section 9). Adaptive LOD is not built.** Written 8.12.2026. This is the contract. If an
 approach has to diverge, stop and ask Paul first and change this file in the same commit (add a
 line to the version history). Every number is **measured** (tool, date), **derived** (from a named
 source) or **target** (to be measured). Section 9 now holds the M0 measurements (WinUAE cycle-exact A500 KS1.3 and KS3.1; raw results in
@@ -348,11 +348,11 @@ stays as a fallback (`NOBLIT`, and non-68000 CPUs where the blitter path is off)
 
 | Item | Target | Status |
 |---|---|---|
-| A500 KS1.3 full screen, default scene (D1: 3 creatures at L2) | about 8 fps | **M3: 8.6 fps live at 100 percent of real time** (KS3.1 8.9); worst case all three close in view 6.8 fps (KS3.1 7.7) |
-| 68020/A1200 same binary | adaptive LOD fills the ladder up to L0 | **target**, measure when M2 runs |
+| A500 KS1.3 full screen, default scene (D1: 3 creatures at L2) | about 8 fps | **M5: 11.3 fps live at 100 percent of real time** (KS3.1 12.6; M3 8.6 / 8.9); worst case all three close in view 8.2 fps (KS3.1 9.3; M3 6.8 / 7.7) |
+| 68020/A1200 same binary | adaptive LOD fills the ladder up to L0 | **M5 measured, LOD still fixed:** live D1 21.9 fps, scene 7 13.1 fps (blitter filler on the 68020 since M5); the ladder is not built |
 | Frame budget | average <= 70 percent, worst <= 100 percent at the chosen rate | rule from the engineering standards; the 70 percent rule is not met at 8 fps on the A500 (note it in the readme) |
 | Chip RAM | 64,000 bytes buffers + small | derived |
-| Executable | < 80 KB (81,920 bytes) | 80,716 bytes release (M4; M3 79,600); the measurement build (`ATL_MEASURE=1`, used by `tests/emu/run.sh`) 83,832 |
+| Executable | < 80 KB (81,920 bytes) | 77,508 bytes release (M5: cold code at `-Os`; M4 80,716); the measurement build (`ATL_MEASURE=1`, used by `tests/emu/run.sh`) 84,128 |
 
 **M2 measured (9.12.2026, `atlantissaver BENCH` and `FLICKER`, WinUAE cycle-exact A500, results in DEVELOPMENT.md).**
 Scene: the shark, the dolphin and the mother whale at fixed poses, all in view (M2 default, D1), 40 frames per timing.
@@ -430,6 +430,44 @@ with 0 to 25 copper pairs, 394 with 35, 625 from 50. Open, draw, close three tim
 swaps, both Kickstarts). The full gradient adds 1,760 bytes per open screen (about 700 of it chip) over M3's bands.
 `REPORT` byte-identical to the host on both Kickstarts; `BENCH` unchanged (no display involved).
 
+**M5 measured (9.12.2026, WinUAE cycle-exact; raw files in `tests/emu/results/m5-r1` (KS1.3, M4 renderer and swap with
+the hotkeys), `m5-r2` (A1200 and KS3.1 with the exact C speed-ups, M4 swap), `m5-r3` (the M5 build on all three)).**
+The saver as it runs (`FLICKER`, full screen, the scene simulated in real time with catch-up 8, swap every frame,
+150 frames; KS1.3 `MakeScreen` + `RethinkDisplay` in the swap task, KS3.1 and A1200 `ScrollVPort`; A1200 = 68EC020
+14 MHz, AGA, KS3.1, 2 MB chip, no fast RAM):
+
+| Live scene | KS1.3 A500 | KS3.1 A500 (ECS) | A1200 |
+|---|---|---|---|
+| **3 (D1)** | **11.3 fps** (M4 8.5), 100 percent real time | **12.6 fps** (M4 8.9) | **21.9 fps** (r2, CPU filler: 16.3) |
+| 5 | 6.4 fps (M4 5.0), 95 percent | 6.8 fps (M4 5.2) | 18.1 fps (r2 12.8) |
+| 7 | 4.2 fps (M4 3.6), 67 percent | 4.4 fps (M4 3.6) | 13.1 fps (r2 8.8) |
+| 3 with M4's swap order (same run) | 10.0 fps | 11.0 fps | 17.1 fps |
+| 3 with `SCROLL` (full gradient) | 9.8 fps (M4 8.2) | - | - |
+
+`BENCH` (no display swap), KS1.3 / KS3.1 / A1200: D1 real loop 14.6 / 15.7 / 36.7 fps (M4 11.4 / 12.6 / -);
+the worst case, all three creatures posed close in view with the D1 sim ticking, **8.2** / 9.3 / 20.1
+fps (M4 6.8 / 7.7), so the D1 worst case is now above 8 fps on KS1.3; render only, L2 posed, 10.0 / 11.4 /
+21.5 fps (M4 8.4 / 9.6). One D1 tick 3.6 ms (M4 4.0). What made it (DEVELOPMENT.md, section M5; every change
+keeps every bit: goldens, REPORT, model test): `atan2_a` / `hyp_l` 28 percent faster, matrices with 6 products per
+rotation instead of 27, the swim offsets from one phase base, the frame's clear overlapping the first creature's math
+(M4 waited for it), the next frame's sim ticks inside the swap (on KS1.3 in a swap task, worth 1.3 fps in the same run),
+and on a 68020 the blitter filler. FLICKER clean on all three (KS1.3: every RethinkDisplay spanned a vertical blank;
+KS3.1 and A1200: no ScrollVPort call into the next frame). REPORT byte-identical to the host on all three. The memory
+round trip with every hotkey returns all memory after one warm-up cycle (KS1.3 0 bytes also without it; KS3.1 and A1200
+lost 6,944 bytes over the first three cycles without it: one-time system allocations, unverified which). Executable:
+release 77,508 bytes (M4 80,716), measurement build 84,128.
+
+**A1200 findings (run m5-r2, M4 swap).** (1) The blitter filler was off on a 68020 (Rubik's rule, "the CPU filler wins
+there"); forced on, it rendered L2 at 20.0 fps against 15.4 with the CPU filler and the posed loop at 18.6 against 14.4,
+so M5 turns it on for 68020+ (`k_blit020`; 68030/040 and fast-RAM machines are not measured). (2) The 68000 kernels are
+not slower than C on the 68020: L2 15.5 fps against 15.2 with `NOKERNEL`. (3) More detail fits: render only (m5-r3, blitter) L1 13.5, L0
+7.6 fps (KS3.1 A500: 6.2 / 3.1), so the adaptive ladder of section 5.2 (not built) would pick L1 for near creatures
+there; `LOD 1` or the `L` key gives it by hand. (4) **AGA 24-bit water (spec item, not built):** AGA can set 8 bits per gun per line
+(BPLCON3 LOCT and two COLOR00 moves per line, about 1,000 copper moves for 200 lines, free with ScrollVPort), which would
+remove the dither texture of style 2. Not built because section 1 keeps AGA-only features out of 1.0 and the copper
+list would have to repeat graphics' own BPLCON3 value for the screen (bank and sprite bits), which the OS does not
+hand out below a V39 `VideoControl` tag set; a candidate for after 1.0.
+
 **Decisions (Paul, 8.12.2026):**
 - **D1, default scene on a stock A500: three creatures (shark, dolphin, whale) at L2, aiming for
   8 fps** (about 8 fps is predicted, not yet measured: M2 measures it). A second shark and more
@@ -477,14 +515,17 @@ alone, and the simulation costs 29 ms per tick, so the live scene runs below 5 f
 **M3 status (8.12.2026, branch `m3-int`): kernels integrated, simulation cost solved without changing D2, D1 met in
 the live loop (section 9).**
 
-**Open items:** (1) D1 worst case (all three close in view) 6.8 fps on KS1.3; remaining measured levers: the swim
-offsets (`deform_offsets`, about 7 ms per frame), the depth sort and draw loop (about 9 ms), the matrices (about 3 ms);
-(2) the 70 percent frame rule is not met at 8 fps; (3) look check of L1/L2 meshes (thin tips lost) and, seen in the
+**Open items:** (1) M5: the D1 worst case is 8.2 fps on KS1.3 (M4 6.8) and live D1 11.3 fps; the stretch goal
+12.5 fps (80 ms a frame) is not reached; the largest remaining cost is the blitter triangle set-up (about 590 us of
+CPU per triangle, `fill` about 40 ms of a posed frame), then the transform (24 ms with the deformation); (2) the 70
+percent frame rule is not met at 8 fps; (3) look check of L1/L2 meshes (thin tips lost) and, seen in the
 host pictures of the CPU filler (`tests/run_palette_preview.sh`), creatures that break into slivers with water
 showing through at every LOD, also with back-face culling off (the blitter screenshots look solid): to be
 explained; (4) interpenetration artefacts; (5) the verbatim licence notices are pasted at release time; (6) no
 real-hardware proof; (7) Paul's confirmations of the D1 scene and the palette (section 9); (8) the KS1.3 water: centred bands at 8.6 fps
-(default) or the smooth gradient with `SCROLL` at 8.3 fps (section 5.5).
+(default) or the smooth gradient with `SCROLL` at 8.3 fps (section 5.5; M5: 11.3 against 9.8 fps); (9) adaptive LOD (section 5.2)
+is not built: the A1200 has room for L1 (render only 9.3 fps with the CPU filler, more with the blitter); (10) AGA
+24-bit water (section 9, M5 A1200 findings), after 1.0; (11) the 68020 blitter rule is measured on a stock A1200 only.
 
 ## Appendix: corrections to the first draft
 
@@ -508,4 +549,5 @@ real-hardware proof; (7) Paul's confirmations of the D1 scene and the palette (s
 | 0.2 | 8.12.2026 | M0 spike merged; D1 (3 creatures at L2) and D2 (replicate the original) decided by Paul: measured costs (section 9), polygon/vertex corrections (891 / 652), position range, triangle top-vertex rule, `UCopList` proved, L2 default, decisions D1 and D2 |
 | 0.3 | 9.12.2026 | M1/M2 built and measured: L3 mesh level and exact counts, palette ladder from 0.3, window and full-screen shell, `REPORT` equal on both Kickstarts, `BENCH` and `FLICKER` numbers, finding that the 1/50 s tick simulation (29 ms per tick in C) cannot run in real time on a stock A500, section 5.6 and 9 updated |
 | 0.5 | 9.12.2026 | M4 water: per-line copper gradient dithered along a hue-keeping DAC path (style 2) on V39+; on KS1.3 the swap (`MakeScreen` + `RethinkDisplay`) merges the copper list every frame, so below V39 the same path as 9 centred bands (style 3, M3's cost); option `SCROLL` (ScrollVPort below V39, full gradient, 8.3 fps); measurement code behind `ATL_MEASURE` |
+| 0.6 | 9.12.2026 | M5: runtime hotkeys (1..7 and +/- creatures, L, P, G, H), scenes of 1..7 creatures, help and status text; A1200 preset and measurements, the blitter filler on 68020+; bit-exact speed-ups and the sim inside the swap: live D1 11.3 fps KS1.3, 12.6 KS3.1, 21.9 A1200; AGA 24-bit water recorded as a spec item |
 | 0.4 | 8.12.2026 | M3 integration: 68000 kernels behind the kernel boundary (`NOKERNEL` keeps the C path), scenes 3 / 5 / 7 (D1 = `-num_sharks 1`, baby not ticked), exact libgcc-free tick (4.0 ms D1), catch-up 8, gradient right way up, palette ladder from 0.5 (proposal), live D1 8.6 fps KS1.3 / 8.9 KS3.1 at 100 percent real time |

@@ -119,10 +119,20 @@ static void keys_basic(void)
     }
     keys_default(&k, 0);
     keys_status(&k, s);
-    CHECK(!strcmp(s, "3 creatures  LOD auto  palette 1  water 3"), "status '%s'", s);
+    CHECK(!strcmp(s, "3 creatures LOD auto palette 1 water 3"), "status '%s'", s);
     keys_apply(&k, 0x01, 0); keys_apply(&k, RK_L, 0); keys_apply(&k, RK_L, 0); keys_apply(&k, RK_G, 0);
     keys_status(&k, s);
-    CHECK(!strcmp(s, "1 creature  LOD 1  palette 1  water 2 SCROLL"), "status '%s'", s);
+    CHECK(!strcmp(s, "1 creature LOD 1 palette 1 water 2"), "status '%s'", s);
+    {   /* the full-screen text has no clipping: a longer line wraps into the next raster row (seen on WinUAE) */
+        int c, l, pl, w, n = 0;
+        for (c = 1; c <= 7; c++) for (l = -1; l <= 3; l++) for (pl = 0; pl <= 2; pl++) for (w = 2; w <= 3; w++) {
+            KeySet t;
+            keys_default(&t, 0);
+            t.count = (short)c; t.lod = (short)l; t.palette = (short)pl; t.water = (short)w; t.scroll = (short)(w == 2);
+            if (keys_status(&t, s) > n) n = (int)strlen(s);
+        }
+        CHECK(n <= 38, "longest status line %d characters (max 38)", n);
+    }
     for (i = 0; i < KEYS_NHELP; i++)
         CHECK(strlen(keys_help[i]) <= 38, "help line %d is %d characters (320 px / 8 = 40, margin 1 each side)", i,
               (int)strlen(keys_help[i]));

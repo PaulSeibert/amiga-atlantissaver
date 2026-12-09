@@ -269,9 +269,10 @@ static void overlay(void)
             Move(&orp, 8, 24 + i * 11);
             Text(&orp, (STRPTR)s, n);
         }
-    if (status_until) {
+    if (status_until) {                    /* no layer, so no clipping: a line past x 319 wraps into the next row */
+        int n = keys_status(&ks, buf);
         Move(&orp, 8, 190);
-        Text(&orp, (STRPTR)buf, keys_status(&ks, buf));
+        Text(&orp, (STRPTR)buf, n > 38 ? 38 : n);
     }
 }
 

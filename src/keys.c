@@ -89,15 +89,14 @@ static char *put(char *d, const char *s)
 int keys_status(const KeySet *k, char *buf)
 {
     char *d = buf;
-    *d++ = (char)('0' + k->count);
-    d = put(d, k->count == 1 ? " creature  LOD " : " creatures  LOD ");
+    *d++ = (char)('0' + k->count);          /* at most 38 characters: the full-screen line has no clipping */
+    d = put(d, k->count == 1 ? " creature LOD " : " creatures LOD ");
     if (k->lod < 0) d = put(d, "auto");
     else *d++ = (char)('0' + k->lod);
-    d = put(d, "  palette ");
+    d = put(d, " palette ");
     *d++ = (char)('0' + k->palette);
-    d = put(d, "  water ");
+    d = put(d, " water ");
     *d++ = (char)('0' + k->water);
-    if (k->scroll && !k->v39) d = put(d, " SCROLL");
     *d = 0;
     return (int)(d - buf);
 }

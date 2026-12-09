@@ -50,7 +50,7 @@ int keys_apply(KeySet *k, int raw, int shift);   /* key down (raw < 0x80); retur
    and the whales use no random numbers after the start, so the sharks stay exact) */
 void keys_scene(int n, int *nsharks, int *baby, UBYTE *shown, UBYTE *live);
 
-int keys_status(const KeySet *k, char *buf);     /* "3 creatures  LOD auto  palette 1  water 3"; returns length */
+int keys_status(const KeySet *k, char *buf);     /* "3 creatures LOD auto palette 1 water 3" (<= 38 characters) */
 #define KEYS_NHELP 8
 extern const char *const keys_help[KEYS_NHELP];  /* the help text, one line each (<= 38 characters) */
 extern const char keys_title_help[];             /* the window title's short form */

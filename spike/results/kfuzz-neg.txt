@@ -1,0 +1,15 @@
+
+warning 2058 in line 263 of "../src/asm/k_blittri.s": short-branch to following instruction turned into a nop
+>        bne.s   .u1
+k_fuzz: M2 kernels against their C references (68000 under vamos)
+k_xform: 300 calls, 10246 vertices (171 calls with the table's focal): 0 calls differ
+k_deform: 300 calls, 63987 group members: 0 calls differ
+  blit diff in frame 0 (17 triangles), plane 0
+  blit diff in frame 0 (17 triangles), plane 1
+  blit diff in frame 0 (17 triangles), plane 2
+k_blit_tri vs blit_quad 320x200x4: 3007 triangles in 186 frames (421 declined by both), 45748 blits simulated: 479 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+  blit diff in frame 3 (21 triangles), plane 0
+  blit diff in frame 3 (21 triangles), plane 1
+  blit diff in frame 3 (21 triangles), plane 2
+k_blit_tri vs blit_quad 272x136x4: 760 triangles in 48 frames (132 declined by both), 11043 blits simulated: 119 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+k_fuzz FAIL

@@ -9,7 +9,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 TIMEOUT=${TEST_TIMEOUT:-300}
-ALL="mesh refmodel core model render report vamosreport fill kasm"
+ALL="mesh refmodel core model render report keys vamosreport fill kasm"
 WANT=${*:-$ALL}
 declare -A CMD=(
   [mesh]="tests/run_mesh_test.sh"
@@ -18,6 +18,7 @@ declare -A CMD=(
   [model]="tests/run_model_test.sh"
   [render]="tests/run_host_render_test.sh"
   [report]="tests/run_report_test.sh"
+  [keys]="tests/run_keys_test.sh"
   [vamosreport]="tests/run_vamos_report_test.sh"
   [fill]="spike/tests/run_tri_test.sh 3000 top"
   [kasm]="tests/run_kasm_test.sh 1000 1000 300"

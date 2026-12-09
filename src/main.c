@@ -2,9 +2,10 @@
  * the Amiga: Intuition window, F for a full-screen 320x200x4 double-buffered screen with an OS
  * UCopList water gradient, blitter fill. V33 APIs only, 68000, no FPU (SPEC 3, 5).
  *
- *   atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n] [WATER 2|3] [SCROLL]    the scene
- *                             SCENE 3 (default, D1): one shark (the original's -num_sharks 1), the dolphin
- *                             and the mother whale; 5: three sharks too; 7: four sharks and the baby.
+ *   atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 1..7] [SEED n] [LOD n] [WATER 2|3] [SCROLL]    the scene
+ *                             SCENE n: n creatures (keys.c keys_scene); 3 (default, D1): one shark (the
+ *                             original's -num_sharks 1), the dolphin and the mother whale; 5: three sharks
+ *                             too; 7: four sharks and the baby; 1 the shark, 2 the shark and the dolphin.
  *                             NOKERNEL: the C reference kernels instead of the 68000 ones
  *                             WATER: the full-screen water gradient (render.c): 2 dithered per line along a
  *                             hue-keeping path (97 copper changes; default with ScrollVPort, V39+), 3 the same
@@ -15,17 +16,25 @@
  *   atlantissaver FLICKER     swap timing in full screen, Work:atl-flicker-KK.txt
  *   atlantissaver SHOTS       screenshot requests for the WinUAE runner (test hook)
  *   atlantissaver DONE        writes the done marker (test hook)
- * Keys: F window / full screen, Space pause, Esc or Q quit; a mouse click quits in full screen. */
+ *   atlantissaver KEYS        scripted hotkeys through input.device, Work:atl-keys-KK.txt (measurement build)
+ * Keys (keys.h): 1..7 and + - creatures, L detail, P palette, G water, H / Help / ? help, F window / full
+ * screen, Space pause, Esc or Q quit; a mouse click quits in full screen. */
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <exec/execbase.h>
 #include <dos/dos.h>
+#include <dos/dosextens.h>
 #include <intuition/intuition.h>
 #include <intuition/screens.h>
 #include <graphics/gfx.h>
 #include <graphics/gfxbase.h>
 #include <graphics/view.h>
 #include <graphics/rastport.h>
+#ifdef ATL_MEASURE
+#include <exec/ports.h>
+#include <devices/input.h>
+#include <devices/inputevent.h>
+#endif
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/intuition.h>
@@ -35,9 +44,14 @@
 #include "report.h"
 #include "kernels.h"
 #include "fixmath.h"
+#include "keys.h"
 
 extern struct ExecBase *SysBase;
-static const char version[] __attribute__((used)) = "$VER: atlantissaver 0.2 (9.12.2026) M2";
+static const char version[] __attribute__((used)) = "$VER: atlantissaver 0.5 (9.12.2026) M5";
+static KeySet ks;                      /* the hotkey settings (keys.c); main's globals below follow them */
+static ULONG help_until, status_until; /* now_ticks() until which the help text / the status line shows */
+#define HELP_TICKS 500                 /* 10 s */
+#define STATUS_TICKS 150               /* 3 s */
 
 static int fullscreen, noblit, seed = 1, lodarg = -1, paused, demo, scene_n = 3;
 static int water_arg = -1;             /* WATER n, -1: by the swap method (2 with ScrollVPort, 3 without) */
@@ -74,18 +88,21 @@ static void pose_step(Sim *s, int frame)
     s->f[F_SHARK0].vtail = ((frame & 31) < 16 ? 20000L : -20000L);
 }
 
-/* the scene: creatures simulated (sim_init_scene) and drawn (cfg.shown) */
+/* the scene of n creatures (keys_scene): simulated (sim_init_scene, live) and drawn (cfg.shown) */
 static void scene_sim(Sim *s, int n, ULONG sd)
 {
-    if (n >= 7) sim_init_scene(s, sd, 4, 1);
-    else sim_init_scene(s, sd, n >= 5 ? 3 : 1, 0);
+    int ns, baby, i;
+    UBYTE shown[NFISH], live[NFISH];
+    keys_scene(n, &ns, &baby, shown, live);
+    sim_init_scene(s, sd, ns, baby);
+    for (i = 0; i < NFISH; i++) s->live[i] &= live[i];
 }
 
 static void scene_show(RenderCfg *c, int n)
 {
-    int i;
-    for (i = 0; i < NFISH; i++)
-        c->shown[i] = (UBYTE)(n >= 7 || (n >= 5 ? i != F_SHARK0 + 3 && i != F_BABY : i == F_SHARK0 || i == F_DOLPHIN || i == F_MOM));
+    int ns, baby;
+    UBYTE live[NFISH];
+    keys_scene(n, &ns, &baby, c->shown, live);
 }
 
 static void init_scene(void)
@@ -122,6 +139,20 @@ static int nearest_pens(struct ViewPort *vp, int ncol, UWORD want, UBYTE *pa, UB
     return best;
 }
 
+/* window mode: each of the 16 pens as the nearest Workbench pen or a checker of two (k_fill_pen) */
+static void window_pens(void)
+{
+    int i;
+    UBYTE pa = 0, pb = 0;
+    for (i = 0; i < 16; i++) {
+        nearest_pens(&win->WScreen->ViewPort, 1 << wdepth, pal[i], &pa, &pb);
+        if (i == 0) pb = pa;                              /* the water is a solid pen */
+        k_fill_pen(i, pa, pb);
+        cfg.penmap[i] = (UBYTE)i;
+        if (i == 0) SetAPen(&wrp, pa);
+    }
+}
+
 static void close_display(void)
 {
     int i;
@@ -144,7 +175,6 @@ static int open_display(void)
     if (!fullscreen) {
         static struct Screen info;
         UWORD modes;
-        UBYTE pa = 0, pb = 0;
         if (!GetScreenData((APTR)&info, sizeof(info), WBENCHSCREEN, NULL))
             return 0;
         modes = info.ViewPort.Modes;
@@ -173,13 +203,7 @@ static int open_display(void)
         }
         InitRastPort(&wrp);
         wrp.BitMap = &wbm;
-        for (i = 0; i < 16; i++) {
-            nearest_pens(&win->WScreen->ViewPort, 1 << wdepth, pal[i], &pa, &pb);
-            if (i == 0) pb = pa;                              /* the water is a solid pen */
-            k_fill_pen(i, pa, pb);
-            cfg.penmap[i] = (UBYTE)i;
-            if (i == 0) SetAPen(&wrp, pa);
-        }
+        window_pens();
         k_fill_open(wplanes, wbm.BytesPerRow, wbw, wbh, wdepth, 0);
         k_xform_prepare(cfg.focal);
     } else {
@@ -217,6 +241,40 @@ static void present(SwapLog *lg)
     }
 }
 
+/* full screen: the help text and the status line, drawn into the hidden buffer after the fills (the OS Text()
+   uses the blitter, which k_fill_end has given back); costs nothing while neither is up */
+static struct RastPort orp;
+static int overlay_lines(void)
+{
+    ULONG now = now_ticks();
+    if (help_until && (LONG)(now - help_until) > 0) { help_until = 0; ks.help = 0; }
+    if (status_until && (LONG)(now - status_until) > 0) status_until = 0;
+    return (help_until ? KEYS_NHELP : 0) + (status_until ? 1 : 0);
+}
+
+static void overlay(void)
+{
+    int i;
+    char buf[48];
+    if (!fullscreen || !overlay_lines()) return;
+    InitRastPort(&orp);
+    orp.BitMap = &sbm[back];
+    SetFont(&orp, GfxBase->DefaultFont);
+    SetAPen(&orp, PEN_TEXT); SetBPen(&orp, 0); SetDrMd(&orp, JAM2);
+    if (help_until)
+        for (i = 0; i < KEYS_NHELP; i++) {
+            const char *s = keys_help[i];
+            int n = 0;
+            while (s[n]) n++;
+            Move(&orp, 8, 24 + i * 11);
+            Text(&orp, (STRPTR)s, n);
+        }
+    if (status_until) {
+        Move(&orp, 8, 190);
+        Text(&orp, (STRPTR)buf, keys_status(&ks, buf));
+    }
+}
+
 static void draw_frame(RenderStats *st, SwapLog *lg)
 {
     if (fullscreen) k_clear(sbuf[back], 4 * PLSZ);
@@ -224,56 +282,125 @@ static void draw_frame(RenderStats *st, SwapLog *lg)
     k_fill_begin();
     render_frame(&sim, &cfg, st);
     k_fill_end();
+    overlay();
     present(lg);
 }
 
-static void set_title(int fps10)
+static int fps_now = -1;               /* fps x 10 of the last 2 s, -1 before the first */
+
+/* window title: "Atlantissaver 8.6 fps  H=help"; the status line for 3 s after a setting key; the keys while
+   the help is up */
+static void set_title(void)
 {
-    static char buf[48];
+    static char buf[96];
     char *d = buf;
     const char *p = "Atlantissaver ";
-    long v = fps10 / 10;
-    char t[8];
-    int n = 0;
+    if (!win || fullscreen) return;
+    overlay_lines();
     while (*p) *d++ = *p++;
-    if (!v) t[n++] = '0';
-    while (v) { t[n++] = (char)('0' + v % 10); v /= 10; }
-    while (n) *d++ = t[--n];
-    *d++ = '.'; *d++ = (char)('0' + fps10 % 10);
-    for (p = " fps  F=full screen"; *p; ) *d++ = *p++;
+    if (fps_now >= 0) {
+        long v = fps_now / 10;
+        char t[8];
+        int n = 0;
+        if (!v) t[n++] = '0';
+        while (v) { t[n++] = (char)('0' + v % 10); v /= 10; }
+        while (n) *d++ = t[--n];
+        *d++ = '.'; *d++ = (char)('0' + fps_now % 10);
+        for (p = " fps  "; *p; ) *d++ = *p++;
+    }
+    if (help_until) p = keys_title_help;
+    else if (status_until) { d += keys_status(&ks, d); p = ""; }
+    else p = "H=help";
+    while (*p) *d++ = *p++;
     *d = 0;
-    if (win && !fullscreen) SetWindowTitles(win, (UBYTE *)buf, (UBYTE *)-1);
+    SetWindowTitles(win, (UBYTE *)buf, (UBYTE *)-1);
 }
+
+static int reopen(void)                /* F and G: the display again with the current settings */
+{
+    close_display();
+    if (!open_display()) {
+        close_display();
+        fullscreen = 0;
+        if (!open_display()) return 0;
+    }
+    if (fullscreen) k_fill_target((UBYTE **)sbm[back].Planes);
+    return 1;
+}
+
+#ifdef ATL_MEASURE
+static void (*key_hook)(int raw, int act);      /* KEYS test: log what a key did */
+static void (*frame_hook)(int frame, RenderStats *st);   /* KEYS test: inject the next key */
+#endif
+
+/* one key down (keys.c), then what it asks for; returns 0 to quit, -1 when the display cannot open */
+static int apply_key(int raw, int shift)
+{
+    int a = keys_apply(&ks, raw, shift);
+    if (a & KA_QUIT) return 0;
+    if (a & KA_SCENE) { scene_n = ks.count; init_scene(); if (!demo) scene_show(&cfg, scene_n); }
+    if (a & KA_LOD) cfg.lod = (short)(lodarg = ks.lod);
+    if (a & KA_PALETTE) {
+        render_palette_style = ks.palette;
+        render_palette(pal);
+        if (fullscreen) LoadRGB4(&scr->ViewPort, pal, 16);
+        else window_pens();
+    }
+    if (a & KA_PAUSE) paused = ks.paused;
+    if (a & KA_WATER) { water_arg = ks.water; scroll_v33 = ks.scroll; }
+    if (a & KA_FULL) fullscreen = !fullscreen;
+    if (((a & KA_WATER) && fullscreen) || (a & KA_FULL))
+        if (!reopen()) return -1;
+    if (a & KA_HELP) {
+        help_until = ks.help ? now_ticks() + HELP_TICKS : 0;
+        if (ks.help && ((struct Process *)FindTask(NULL))->pr_CLI) {   /* started from a CLI: the keys there too */
+            int i;
+            for (i = 0; i < KEYS_NHELP; i++) {
+                const char *s = keys_help[i];
+                int n = 0;
+                while (s[n]) n++;
+                Write(Output(), (APTR)s, n);
+                Write(Output(), (APTR)"\n", 1);
+            }
+        }
+    }
+    if (a & (KA_SCENE | KA_LOD | KA_PALETTE | KA_WATER)) status_until = now_ticks() + STATUS_TICKS;
+    if (a & (KA_SCENE | KA_LOD | KA_PALETTE | KA_WATER | KA_HELP)) set_title();
+#ifdef ATL_MEASURE
+    if (key_hook) key_hook(raw, a);
+#endif
+    return 1;
+}
+
+static int quit_why;                   /* 1 key, 2 mouse click, 3 close gadget (the KEYS test reads it) */
 
 static int run(void)
 {
-    int running = 1, frames = 0, fr = 0;
+    int running = 1, frames = 0, fr = 0, nfr = 0;
     ULONG last = now_ticks(), mark = last;
     RenderStats st;
+    quit_why = 0;
     while (running) {
         struct IntuiMessage *msg;
         ULONG now;
         int dt, k;
-        while ((msg = (struct IntuiMessage *)GetMsg(win->UserPort))) {
-            ULONG cls = msg->Class; UWORD code = msg->Code;
+#ifdef ATL_MEASURE
+        if (frame_hook) frame_hook(nfr, &st);
+#endif
+        while (running && (msg = (struct IntuiMessage *)GetMsg(win->UserPort))) {
+            ULONG cls = msg->Class; UWORD code = msg->Code, qual = msg->Qualifier;
+            struct Window *w0 = win;
             ReplyMsg((struct Message *)msg);
-            if (cls == CLOSEWINDOW) running = 0;
-            else if (cls == MOUSEBUTTONS && fullscreen && (code & IECODE_UP_PREFIX)) running = 0;
+            if (cls == CLOSEWINDOW) { running = 0; quit_why = 3; }
+            else if (cls == MOUSEBUTTONS && fullscreen && (code & IECODE_UP_PREFIX)) { running = 0; quit_why = 2; }
             else if (cls == RAWKEY && !(code & IECODE_UP_PREFIX)) {
-                if (code == 0x45 || code == 0x10) running = 0;            /* Esc, Q */
-                else if (code == 0x40) paused = !paused;                  /* Space */
-                else if (code == 0x23) {                                  /* F */
-                    close_display();
-                    fullscreen = !fullscreen;
-                    if (!open_display()) {
-                        close_display();
-                        fullscreen = 0;
-                        if (!open_display()) return 0;
-                    }
-                    last = mark = now_ticks(); frames = 0;
-                }
+                int r = apply_key(code, (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0);
+                if (r < 0) return 0;
+                if (!r) { running = 0; quit_why = 1; }
+                else if (win != w0) { last = mark = now_ticks(); frames = 0; }   /* F or G opened a new display */
             }
         }
+        if (!running) break;
         now = now_ticks();
         dt = (int)(now - last);
         if (dt < 0 || dt > 50) dt = 1;
@@ -283,9 +410,10 @@ static int run(void)
             else for (k = 0; k < dt && k < CATCHUP; k++) sim_tick(&sim);   /* catch up, at most CATCHUP ticks per frame */
         }
         draw_frame(&st, NULL);
-        frames++;
+        frames++; nfr++;
         if (now - mark >= 100) {                                      /* every 2 s */
-            set_title((int)(frames * 500L / (long)(now - mark)));
+            fps_now = (int)(frames * 500L / (long)(now - mark));
+            set_title();
             mark = now; frames = 0;
         }
     }
@@ -642,21 +770,32 @@ static int do_flicker(void)
     {   /* open, draw, close three times (as F and quit-restart do), by default and with SCROLL: memory back? */
         int r, f;
         RenderStats st;
-        for (r = 0; r < 2; r++) {
+        static const UBYTE kseq[] = {0x01, 0x02, 0x04, 0x05, 0x06, 0x07, 0x0C, 0x0B, 0x03, RK_L, RK_L, RK_L, RK_L, RK_L,
+                                     RK_P, RK_P, RK_P, RK_G, RK_G, RK_H, RK_H};   /* M5: every hotkey but F and quit */
+        for (r = 0; r < 3; r++) {                 /* default swap, SCROLL, default swap with the hotkeys between frames */
             ULONG m0 = avail_all(), c0 = avail_chip();
-            int k;
-            scroll_v33 = r;
+            int k, j;
+            scroll_v33 = r == 1;
+            keys_default(&ks, GfxBase->LibNode.lib_Version >= 39);
             for (k = 0; k < 3; k++) {
                 if (!open_display()) { pr("FAIL: cannot open the screen\n"); close_display(); break; }
                 k_fill_target((UBYTE **)sbm[back].Planes);
                 for (f = 0; f < 5; f++) { pose_step(&sim, f); draw_frame(&st, NULL); }
+                if (r == 2)
+                    for (j = 0; j < (int)sizeof kseq; j++) {
+                        if (apply_key(kseq[j], 0) < 0) { pr("FAIL: cannot reopen the screen\n"); break; }
+                        pose_step(&sim, j); draw_frame(&st, NULL);
+                    }
                 close_display();
             }
-            pr("open + 5 frames + close x3 (%s): memory %ld bytes, chip %ld bytes not returned\n",
-               r ? "SCROLL" : "default swap", (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
-            pr("R memtrip scroll=%ld any=%ld chip=%ld\n", (long)r, (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
+            pr("open + 5 frames%s + close x3 (%s): memory %ld bytes, chip %ld bytes not returned\n", r == 2 ? " + every hotkey" : "",
+               r == 1 ? "SCROLL" : "default swap", (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
+            if (r < 2) pr("R memtrip scroll=%ld any=%ld chip=%ld\n", (long)r, (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
+            else pr("R memtrip-keys keys=%ld any=%ld chip=%ld count=%ld lod=%ld pal=%ld water=%ld\n", (long)sizeof kseq,
+                    (long)(m0 - avail_all()), (long)(c0 - avail_chip()), (long)ks.count, (long)ks.lod, (long)ks.palette, (long)ks.water);
         }
-        scroll_v33 = 0;
+        scroll_v33 = 0; scene_n = 3; lodarg = -1; render_palette_style = 1; water_arg = -1; help_until = status_until = 0;
+        init_scene();
     }
     if (open_display()) {
         /* does ScrollVPort put the new RasInfo bitmap into the running copper list (also below V39, M4)? */
@@ -684,6 +823,150 @@ done:
     out_close();
     return rc;
 }
+
+/* ---------------------------------------------------------------- KEYS (measurement build): scripted hotkeys */
+#ifdef ATL_MEASURE
+/* Real key presses through input.device (IND_WRITEEVENT), so they travel the same path as the keyboard's: input
+   handler chain -> Intuition -> our window's RAWKEY -> apply_key. Each step logs what the key changed ("R key")
+   and, KSTEP frames later, what the screen then showed ("R frame"); tests/emu/check_keys.py checks the log. */
+#define KSTEP 6
+#define S_SHOT 1
+#define S_CLICK 2
+typedef struct { UBYTE code, qual, flags; const char *shot; } KeyStep;
+static const KeyStep kwin[] = {          /* window mode, then F to full screen */
+    {RK_H, 0, 0, 0}, {RK_H, 0, 0, 0}, {0x01, 0, 0, 0}, {0x02, 0, 0, 0}, {0x07, 0, 0, 0}, {0x04, 0, 0, 0}, {0x05, 0, 0, 0},
+    {0x06, 0, 0, 0}, {0x0C, 1, 0, 0}, {0x0B, 0, 0, 0}, {0x4A, 0, 0, 0}, {0x5E, 0, 0, 0}, {0x1F, 0, 0, 0},
+    {RK_L, 0, 0, 0}, {RK_L, 0, 0, 0}, {RK_L, 0, 0, 0}, {RK_L, 0, 0, 0}, {RK_L, 0, 0, 0},
+    {RK_P, 0, S_SHOT, "keys-win-pal2"}, {RK_P, 0, 0, 0}, {RK_P, 0, 0, 0}, {RK_G, 0, 0, 0}, {RK_G, 0, 0, 0},
+    {RK_SPACE, 0, 0, 0}, {RK_SPACE, 0, 0, 0}, {0x3A, 1, S_SHOT, "keys-win-help"}, {RK_HELP, 0, 0, 0},
+    {0x05, 0, 0, 0}, {RK_F, 0, S_SHOT, "keys-full-5"},
+    {0x01, 0, S_SHOT, "keys-full-1"}, {0x07, 0, S_SHOT, "keys-full-7"}, {0x03, 0, 0, 0},
+    {RK_L, 0, 0, 0}, {RK_L, 0, S_SHOT, "keys-full-lod1"}, {RK_L, 0, 0, 0}, {RK_L, 0, 0, 0}, {RK_L, 0, 0, 0},
+    {RK_P, 0, S_SHOT, "keys-full-pal2"}, {RK_P, 0, S_SHOT, "keys-full-pal0"}, {RK_P, 0, 0, 0},
+    {RK_G, 0, S_SHOT, "keys-full-water"}, {RK_G, 0, S_SHOT, "keys-full-water-back"},
+    {RK_SPACE, 0, 0, 0}, {RK_SPACE, 0, 0, 0}, {RK_H, 0, S_SHOT, "keys-full-help"}, {RK_H, 0, 0, 0},
+    {RK_ESC, 0, 0, 0},
+};
+static const KeyStep kclick[] = { {0x02, 0, 0, 0}, {IECODE_LBUTTON, 0, S_CLICK, 0} };
+
+static struct MsgPort kport;
+static struct IOStdReq kio;
+static int kio_ok;
+static const KeyStep *kscript;
+static int knum, kstep, knext;
+
+static int inj_open(void)
+{
+    BYTE sig = AllocSignal(-1);
+    if (sig < 0) return 0;
+    kport.mp_Node.ln_Type = NT_MSGPORT; kport.mp_Flags = PA_SIGNAL; kport.mp_SigBit = (UBYTE)sig;
+    kport.mp_SigTask = FindTask(NULL);
+    kport.mp_MsgList.lh_Head = (struct Node *)&kport.mp_MsgList.lh_Tail;      /* NewList by hand (no amiga.lib) */
+    kport.mp_MsgList.lh_Tail = NULL;
+    kport.mp_MsgList.lh_TailPred = (struct Node *)&kport.mp_MsgList.lh_Head;
+    kio.io_Message.mn_ReplyPort = &kport;
+    kio.io_Message.mn_Length = sizeof kio;
+    if (OpenDevice((CONST_STRPTR)"input.device", 0, (struct IORequest *)&kio, 0)) { FreeSignal(sig); return 0; }
+    kio_ok = 1;
+    return 1;
+}
+
+static void inj_close(void)
+{
+    if (kio_ok) { CloseDevice((struct IORequest *)&kio); FreeSignal(kport.mp_SigBit); kio_ok = 0; }
+}
+
+static void inj(int cls, int code, int qual)
+{
+    static struct InputEvent ev;
+    UBYTE *p = (UBYTE *)&ev;
+    int i;
+    for (i = 0; i < (int)sizeof ev; i++) p[i] = 0;
+    ev.ie_Class = (UBYTE)cls; ev.ie_Code = (UWORD)code; ev.ie_Qualifier = (UWORD)qual;
+    kio.io_Command = IND_WRITEEVENT; kio.io_Flags = 0;
+    kio.io_Data = (APTR)&ev; kio.io_Length = sizeof ev;
+    DoIO((struct IORequest *)&kio);
+}
+
+static long text_pixels(int y0, int y1)          /* pen 15 (text only: creatures use 1..14) in the shown buffer */
+{
+    UBYTE **pl = (UBYTE **)sbm[back ^ 1].Planes;
+    long n = 0;
+    int i;
+    for (i = y0 * 40; i < y1 * 40; i++) {
+        UBYTE b = pl[0][i] & pl[1][i] & pl[2][i] & pl[3][i];
+        while (b) { n += b & 1; b >>= 1; }
+    }
+    return n;
+}
+
+static void key_log(int raw, int act)
+{
+    int i, shown = 0, live = 0, cop = 0;
+    UWORD hw1 = 0, hw8 = 0;
+    for (i = 0; i < NFISH; i++) { shown += cfg.shown[i]; live += sim.live[i] << i; }
+    if (fullscreen && scr) {
+        if (scr->ViewPort.UCopIns && scr->ViewPort.UCopIns->FirstCopList) cop = scr->ViewPort.UCopIns->FirstCopList->Count;
+        hw1 = (UWORD)GetRGB4(scr->ViewPort.ColorMap, 1); hw8 = (UWORD)GetRGB4(scr->ViewPort.ColorMap, 8);
+    }
+    pr("R key step=%ld code=%ld act=%ld count=%ld shown=%ld nsharks=%ld live=%ld lod=%ld cfglod=%ld pal=%ld water=%ld scroll=%ld swap=%ld help=%ld paused=%ld full=%ld cop=%ld pen1=%lx pen8=%lx hw1=%lx hw8=%lx ticks=%ld\n",
+       (long)kstep, (long)raw, (long)act, (long)ks.count, (long)shown, (long)sim.nsharks, (long)live, (long)ks.lod, (long)cfg.lod,
+       (long)ks.palette, (long)ks.water, (long)ks.scroll, (long)swap_scroll, (long)ks.help, (long)paused, (long)fullscreen, (long)cop,
+       (ULONG)pal[1], (ULONG)pal[8], (ULONG)hw1, (ULONG)hw8, (long)sim.ticks);
+}
+
+static void key_frame(int nfr, RenderStats *st)
+{
+    if (nfr < knext) return;
+    if (kstep > 0) {                              /* what the screen showed KSTEP frames after the last key */
+        const KeyStep *p = &kscript[kstep - 1];
+        pr("R frame step=%ld creatures=%ld polys=%ld drawn=%ld verts=%ld helptext=%ld statustext=%ld full=%ld ticks=%ld title=%s\n",
+           (long)(kstep - 1), (long)st->creatures, (long)st->polys, (long)st->drawn, st->verts,
+           fullscreen ? text_pixels(14, 112) : 0L, fullscreen ? text_pixels(178, 200) : 0L, (long)fullscreen, (long)sim.ticks,
+           (!fullscreen && win && win->Title) ? (const char *)win->Title : "-");
+        if (p->shot) shot(p->shot);
+    }
+    knext = nfr + KSTEP;
+    if (kstep >= knum) { inj(IECLASS_RAWKEY, RK_ESC, 0); inj(IECLASS_RAWKEY, RK_ESC | IECODE_UP_PREFIX, 0); return; }   /* the end */
+    {
+        const KeyStep *p = &kscript[kstep++];
+        int cls = (p->flags & S_CLICK) ? IECLASS_RAWMOUSE : IECLASS_RAWKEY;
+        pr("R inject step=%ld code=%ld qual=%ld class=%ld frame=%ld\n", (long)(kstep - 1), (long)p->code, (long)p->qual, (long)cls, (long)nfr);
+        inj(cls, p->code, p->qual ? IEQUALIFIER_LSHIFT : 0);
+        inj(cls, p->code | IECODE_UP_PREFIX, p->qual ? IEQUALIFIER_LSHIFT : 0);
+    }
+}
+
+static int do_keys(void)
+{
+    int r;
+    out_open("keys");
+    if (!inj_open()) { pr("FAIL: input.device\n"); out_close(); return 20; }
+    for (r = 0; r < 2; r++) {
+        ULONG m0, c0;
+        int ok;
+        keys_default(&ks, GfxBase->LibNode.lib_Version >= 39);
+        scene_n = 3; lodarg = -1; render_palette_style = 1; water_arg = -1; scroll_v33 = 0; paused = 0; demo = 0;
+        fullscreen = r;                           /* run 0 starts in a window, run 1 in full screen (the click) */
+        help_until = status_until = 0;
+        kscript = r ? kclick : kwin; knum = r ? 2 : (int)(sizeof kwin / sizeof kwin[0]); kstep = 0; knext = 4;
+        key_hook = key_log; frame_hook = key_frame;
+        m0 = avail_all(); c0 = avail_chip();
+        init_scene();
+        ok = open_display();
+        if (ok && fullscreen) k_fill_target((UBYTE **)sbm[back].Planes);
+        if (ok) ok = run();
+        close_display();
+        key_hook = 0; frame_hook = 0;
+        pr("R keysrun run=%ld ok=%ld quit=%ld steps=%ld of %ld any=%ld chip=%ld\n", (long)r, (long)ok, (long)quit_why, (long)kstep,
+           (long)knum, (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
+    }
+    inj_close();
+    fullscreen = 0; scene_n = 3; lodarg = -1; render_palette_style = 1; water_arg = -1; scroll_v33 = 0;
+    out_close();
+    return 0;
+}
+#endif
 
 /* ---------------------------------------------------------------- SHOTS / DONE (test hooks) */
 static int do_shots(void)
@@ -759,6 +1042,7 @@ int main(int argc, char **argv)
         else if (arg_is(a, "SHOTS")) cmd = 4;
         else if (arg_is(a, "DONE")) cmd = 5;
         else if (arg_is(a, "FILLDIAG")) cmd = 6;
+        else if (arg_is(a, "KEYS")) cmd = 7;
         else if (arg_is(a, "FULL")) fullscreen = 1;
         else if (arg_is(a, "NOBLIT")) noblit = 1;
         else if (arg_is(a, "NOKERNEL")) k_asm = 0;
@@ -769,15 +1053,25 @@ int main(int argc, char **argv)
         else if (arg_is(a, "SCROLL")) scroll_v33 = 1;
         else if (arg_is(a, "WATER") && i + 1 < argc) water_arg = (int)arg_num(argv[++i]) == 3 ? 3 : 2;
         else {
-            static const char usage[] = "Atlantissaver 0.2 (c) 2026 Desert Palms Software. Freeware.\n"
-                  "Usage: atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n] [WATER 2|3]\n"
+            static const char usage[] = "Atlantissaver 0.5 (c) 2026 Desert Palms Software. Freeware.\n"
+                  "Usage: atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 1..7] [SEED n] [LOD n] [WATER 2|3]\n"
                   "       [SCROLL] | REPORT | BENCH | FLICKER\n"
-                  "Keys: F full screen, Space pause, Esc or Q quit\n";
+                  "Keys: 1-7 + - creatures, L detail, P palette, G water, H help, F full screen,\n"
+                  "      Space pause, Esc or Q quit\n";
             Write(Output(), (APTR)usage, sizeof usage - 1);
             libs_close();
             return 5;
         }
     }
+    if (scene_n < 1) scene_n = 1;
+    if (scene_n > 7) scene_n = 7;
+    keys_default(&ks, GfxBase->LibNode.lib_Version >= 39);       /* the hotkeys start from the options */
+    ks.count = (short)scene_n;
+    if (lodarg > 3) lodarg = 3;
+    ks.lod = (short)lodarg;
+    ks.scroll = (short)scroll_v33;
+    if (water_arg >= 0) ks.water = (short)water_arg;
+    else if (scroll_v33) ks.water = 2;
     chipmem = (UWORD *)AllocMem(16, MEMF_CHIP | MEMF_CLEAR);
     if (!chipmem) { libs_close(); return 20; }
     switch (cmd) {
@@ -787,6 +1081,9 @@ int main(int argc, char **argv)
     case 4: rc = do_shots(); break;
     case 5: rc = do_done(); break;
     case 6: rc = do_filldiag(); break;
+#ifdef ATL_MEASURE
+    case 7: rc = do_keys(); break;
+#endif
     default:
         init_scene();
         if (open_display()) {

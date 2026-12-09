@@ -41,7 +41,8 @@ void render_frame(const Sim *s, const RenderCfg *c, RenderStats *st);
 #define PEN_FAR 9
 #define PEN_TEXT 15
 int render_shade_pen(LONG d, int far_set);       /* d = normal . light, 2.14 -> pen */
-void render_palette(UWORD *rgb4);                /* 16 entries, pen 0 = the middle water band */
+void render_palette(UWORD *rgb4);                /* 16 entries, pen 0 = the top water band */
+extern int render_palette_style;                 /* 0: M2 ladder from 0.3; 1: from 0.5 (default); 2: 1 plus a highlight pen */
 #define NBANDS 10
 UWORD render_band(int i);                        /* water colour of band i (0 = surface), RGB4 */
 

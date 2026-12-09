@@ -453,12 +453,13 @@ static int do_bench(void)
     }
     k_asm = asm_arg;
     pr("kernel counters: blitter polygons %ld, CPU polygons %ld\n", k_fills_blit, k_fills_cpu);
-    for (sub = 0; sub < 7; sub++) {   /* the real loop: seeded simulation in 1/50 s ticks (catch-up capped at CATCHUP) + draw, as run() */
-        static const int sc[7] = {3, 3, 3, 5, 5, 7, 7};
-        int fr, simticks = 0, wanted = 0, sn = sc[sub];
-        long drawn = 0;
-        ULONG last, t1;
-        if (sub == 1 || sub == 4 || sub == 6) k_asm = 0;               /* the same scene with the C kernels */
+    for (sub = 0; sub < 9; sub++) {   /* the real loop: seeded simulation in 1/50 s ticks (catch-up capped at CATCHUP) + draw, as run() */
+        static const int sc[9] = {3, 3, 3, 5, 5, 7, 7, 3, 3};
+        static Sim posesim;
+        int fr, simticks = 0, wanted = 0, sn = sc[sub], nfr = (sub < 3 || sub >= 7) ? 250 : 60, posed = sub >= 7;
+        long drawn = 0, wmax = 0;
+        ULONG last, t1, w0;
+        if (sub == 1 || sub == 4 || sub == 6 || sub == 8) k_asm = 0;  /* the same scene with the C kernels */
         else k_asm = asm_arg;
         render_default_cfg(&cfg, 0);
         scene_show(&cfg, sn);
@@ -467,26 +468,32 @@ static int do_bench(void)
         fill_blit = k_fill_open(bplanes, SW / 8, SW, SH, 4, 1);
         for (i = 0; i < 16; i++) k_fill_pen(i, i, i);
         last = t0 = now_ticks();
-        for (fr = 0; fr < 60; fr++) {
+        if (posed) pose_init(&posesim);               /* the worst case: all three in view, the D1 sim ticking behind */
+        w0 = t0;
+        for (fr = 0; fr < nfr; fr++) {
             ULONG now = now_ticks();
             int dt = (int)(now - last), k;
-            if (dt < 0 || dt > 25) dt = 1;
+            if (fr && fr % 50 == 0) { if ((long)(now - w0) > wmax) wmax = (long)(now - w0); w0 = now; }
+            if (dt < 0 || dt > 50) dt = 1;
             last = now;
             wanted += dt;
             for (k = 0; k < dt && k < CATCHUP; k++) { sim_tick(&sim); simticks++; }
             k_clear(bplanes[0], 4 * PLSZ);
             k_fill_begin();
-            render_frame(&sim, &cfg, &st);
+            if (posed) { pose_step(&posesim, fr); render_frame(&posesim, &cfg, &st); }
+            else render_frame(&sim, &cfg, &st);
             k_fill_end();
             drawn += st.drawn;
         }
         WaitBlit();
         t1 = now_ticks();
-        pr("real loop, scene %ld, seed %ld, kernels %s: 60 frames in %ld ticks = %q fps; %ld sim ticks run of %ld due (%ld percent of real time); %ld polygons drawn per frame\n",
-           (long)sn, (long)(sub == 2 ? 2 : 1), k_asm ? "68000" : "C", (long)(t1 - t0), fps10((long)(t1 - t0), 60), (long)simticks,
-           (long)wanted, wanted ? (long)simticks * 100 / wanted : 0L, drawn / 60);
-        pr("R realloop scene=%ld asm=%ld ticks=%ld frames=60 sim=%ld due=%ld drawn=%ld\n", (long)sn, (long)k_asm, (long)(t1 - t0),
-           (long)simticks, (long)wanted, drawn / 60);
+        if ((long)(t1 - w0) > wmax) wmax = (long)(t1 - w0);
+        pr("real loop, scene %ld%s, seed %ld, kernels %s: %ld frames in %ld ticks = %q fps (slowest 50 frames %q fps); %ld sim ticks run of %ld due (%ld percent of real time); %ld polygons drawn per frame\n",
+           (long)sn, posed ? " posed (all three in view)" : "", (long)(sub == 2 ? 2 : 1), k_asm ? "68000" : "C", (long)nfr,
+           (long)(t1 - t0), fps10((long)(t1 - t0), nfr), fps10(wmax, 50), (long)simticks,
+           (long)wanted, wanted ? (long)simticks * 100 / wanted : 0L, drawn / nfr);
+        pr("R realloop scene=%ld posed=%ld asm=%ld ticks=%ld frames=%ld slow50=%ld sim=%ld due=%ld drawn=%ld\n", (long)sn, (long)posed,
+           (long)k_asm, (long)(t1 - t0), (long)nfr, wmax, (long)simticks, (long)wanted, drawn / nfr);
         k_fill_close();
     }
     k_asm = asm_arg;
@@ -554,8 +561,9 @@ static int do_shots(void)
     RenderStats st;
     int i, m;
     demo = 1;
-    for (m = 0; m < 3; m++) {
-        fullscreen = (m != 0);
+    for (m = 0; m < 5; m++) {                                     /* window, full screen poses, simulation, then the */
+        fullscreen = (m != 0);                                    /* poses with palette styles 0 (M2) and 2 */
+        render_palette_style = m == 3 ? 0 : m == 4 ? 2 : 1;
         init_scene();
         if (m == 2) { demo = 0; scene_sim(&sim, scene_n, (ULONG)seed); }
         if (!open_display()) { close_display(); continue; }
@@ -565,10 +573,11 @@ static int do_shots(void)
             else { int k; for (k = 0; k < 3; k++) sim_tick(&sim); }
             draw_frame(&st, NULL);
         }
-        shot(m == 0 ? "window" : m == 1 ? "full-poses" : "full-sim");
+        shot(m == 0 ? "window" : m == 1 ? "full-poses" : m == 2 ? "full-sim" : m == 3 ? "full-poses-style0" : "full-poses-style2");
         close_display();
         demo = 1;
     }
+    render_palette_style = 1;
     return 0;
 }
 

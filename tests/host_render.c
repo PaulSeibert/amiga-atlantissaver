@@ -192,6 +192,19 @@ int main(int argc, char **argv)
     CHECK(cull_total > 500, "cull check saw only %ld polygons", cull_total);
     CHECK(cull_wrong * 200 <= cull_total, "cull disagrees with the normals for %ld of %ld polygons", cull_wrong, cull_total);
     CHECK(light_wrong == 0, "%ld polygons whose light term is not the camera-space normal y", light_wrong);
+    {   /* the water gradient (SPEC 5.5, the original's do_gradient): band 0 at the top of the screen is the surface
+           colour (0, .4, .7), the last band the bottom (0, .025, .09), lighter to darker in between; pen 0 (shown
+           above the first copper MOVE) is band 0 */
+        UWORD pal[16];
+        int i;
+        render_palette(pal);
+        CHECK(render_band(0) == 0x06B, "band 0 (top) %03x, want the surface colour 06b", render_band(0));
+        CHECK(render_band(NBANDS - 1) == 0x001, "band %d (bottom) %03x, want 001", NBANDS - 1, render_band(NBANDS - 1));
+        for (i = 1; i < NBANDS; i++)
+            CHECK((render_band(i) & 0xFF) <= (render_band(i - 1) & 0xFF), "band %d %03x lighter than band %d %03x", i,
+                  render_band(i), i - 1, render_band(i - 1));
+        CHECK(pal[0] == render_band(0), "pen 0 %03x, want band 0 %03x", pal[0], render_band(0));
+    }
     CHECK(render_shade_pen(-16384, 0) == PEN_NEAR && render_shade_pen(0, 0) == PEN_NEAR &&
           render_shade_pen(16384, 0) == PEN_NEAR + 7 && render_shade_pen(8192, 0) > PEN_NEAR + 2 &&
           render_shade_pen(16384, 1) == PEN_FAR + 5, "pen ladder");

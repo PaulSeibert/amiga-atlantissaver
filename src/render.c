@@ -193,26 +193,30 @@ static UWORD rgb4(int r, int g, int b)                      /* components 0..255
 
 UWORD render_band(int i)
 {
-    /* bottom (0, .025, .09) to top (0, .4, .7), band 0 at the surface */
-    int t = (NBANDS - 1 - i) * 256 / (NBANDS - 1);          /* 0 at the surface .. 256 at the bottom */
+    /* the original's gradient: top of the screen (0, .4, .7) to the bottom (0, .025, .09); band 0 at the top */
+    int t = i * 256 / (NBANDS - 1);                         /* 0 at the surface .. 256 at the bottom */
     int g = (102 * (256 - t) + 6 * t) / 256;
     int b = (179 * (256 - t) + 23 * t) / 256;
     return rgb4(0, g, b);
 }
 
+int render_palette_style = 1;
+
 void render_palette(UWORD *p)
 {
-    int k;
-    UWORD w = render_band(NBANDS / 2);
+    int k, floor256 = render_palette_style ? 128 : 77;      /* lowest intensity: 0.5 (style 1, 2), 0.3 (style 0, M2) */
+    UWORD w = render_band(NBANDS / 2);                      /* the far pens fade toward the middle water */
     int wr = (w >> 8) * 17, wg = ((w >> 4) & 15) * 17, wb = (w & 15) * 17;
-    p[0] = w;
-    for (k = 0; k < 8; k++) {                               /* intensity 0.3 .. 1.0: the original's ambient 0.1 would be
+    p[0] = render_band(0);                                  /* shown above the first copper MOVE: the top band */
+    for (k = 0; k < 8; k++) {                               /* intensity floor .. 1.0: the original's ambient 0.1 would be
                                                                as dark as the water on a 4-bit palette */
-        int i256 = 77 + (179 * k) / 7;
+        int i256 = floor256 + ((256 - floor256) * k) / 7;
         p[PEN_NEAR + k] = rgb4(MAT_R * i256 / 1000, MAT_G * i256 / 1000, MAT_B * i256 / 1000);
     }
+    if (render_palette_style == 2)                          /* the original's specular 0.8: the top pen half way to white */
+        p[PEN_NEAR + 7] = rgb4((MAT_R * 256 / 1000 + 255) / 2, (MAT_G * 256 / 1000 + 255) / 2, (MAT_B * 256 / 1000 + 255) / 2);
     for (k = 0; k < 6; k++) {                               /* the same steps, a third of the way to the water */
-        int i256 = 77 + (179 * k) / 5;
+        int i256 = floor256 + ((256 - floor256) * k) / 5;
         int r = MAT_R * i256 / 1000, g = MAT_G * i256 / 1000, b = MAT_B * i256 / 1000;
         p[PEN_FAR + k] = rgb4((r + wr) / 2, (g + wg) / 2, (b + wb) / 2);
     }

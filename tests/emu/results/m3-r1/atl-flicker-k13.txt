@@ -1,0 +1,4 @@
+double-buffered, MakeScreen + RethinkDisplay: 150 frames in 1050 ticks = 7.1 fps (blitter filler on), screen top at raster line 44
+  swap call (start -> done) takes 0/68/309 raster lines min/avg/max, starts at lines 272..289
+  vertical blanks per swap 1.86; RethinkDisplay spanned a vertical blank (no extra WaitTOF): 150/150 -> FLICKER clean (new copper list takes effect at a frame start)
+ScrollVPort needs graphics V39: skipped on this Kickstart

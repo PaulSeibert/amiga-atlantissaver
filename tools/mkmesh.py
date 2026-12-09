@@ -42,6 +42,22 @@ CREATURES = (
     ("dolphin", "dolphin.c", "Dolphin", "DrawDolphin"),
 )
 # LOD ladder: L0 original, L1 about 1/2, L2 about 1/4 of the L0 polygons, L3 about 12 polygons (far)
+# The static part of each Draw function's transform (before the dynamic pitch rotation of whale and
+# dolphin), baked into the generated vertices: p' = D * p + O (a diagonal scale, a rotation by 180
+# degrees about y = sign flips of x and z, and a z translation). The swim offsets are added in the
+# original's raw object space, so each group multiplier is scaled by D of its axis. Checked against
+# the source's own glScalef / glTranslatef / glRotatef lines (BAKE_SRC) so a changed source fails loudly.
+BAKE = {
+    "shark": ((2.0, 1.0, 1.0), (0.0, 0.0, -3000.0)),
+    "whale": ((-3.0, 3.0, -3.0), (0.0, 0.0, 8000.0)),
+    "dolphin": ((-1.0, 1.0, -1.0), (0.0, 0.0, 7000.0)),
+}
+BAKE_SRC = {
+    "shark": ["glTranslatef(0, 0, -3000);", "glScalef(2, 1, 1);"],
+    "whale": ["glRotatef(pitch, 1, 0, 0);", "glTranslatef(0, 0, 8000);", "glRotatef(180, 0, 1, 0);",
+              "glScalef(3, 3, 3);"],
+    "dolphin": ["glRotatef(pitch, 1, 0, 0);", "glTranslatef(0, 0, 7000);", "glRotatef(180, 0, 1, 0);"],
+}
 LOD_TARGETS = (None, 0.5, 0.25, 12)   # fraction (< 1) of the L0 count, or an absolute count (>= 1)
 MIN_COS = 0.6
 QUAD_FLAT_TOL = 0.012   # a quad whose 4th vertex is farther than this fraction of the body length
@@ -535,6 +551,9 @@ def make_lod(lod, verts, polys, muts, snap, body_length):
 
 def build_creature(name, src_dir, fn, prefix, drawfn):
     info, verts, polys, muts = build_l0(name, src_dir, fn, prefix, drawfn)
+    if info["draw_transforms"] != BAKE_SRC[name]:
+        raise SystemExit("mkmesh: %s: the Draw function's transforms changed: %r" % (name, info["draw_transforms"]))
+    info["bake"] = {"d": list(BAKE[name][0]), "o": list(BAKE[name][1])}
     sig = {i: frozenset(k for k, ids in muts.items() if i in ids) for i in range(len(verts))}
     n0 = len(polys)
     targets = {}
@@ -594,38 +613,50 @@ def write_c(infos, notices, path):
     L.append("typedef struct { short x, y, z; } MeshVert;")
     L.append("/* n: 3 or 4 vertex indices (v[3] unused for triangles); normal 2.14 fixed point */")
     L.append("typedef struct { unsigned char n; unsigned char pad; unsigned short v[4]; short nx, ny, nz; } MeshPoly;")
-    L.append("/* axis 0/1/2 = x/y/z, term index into mesh_term_names, mult in 1/1000, vertices at gv[first..first+count) */")
+    L.append("/* Vertices are the original's rest pose after the static part of its Draw transform (scale, 180 degree")
+    L.append("   turn about y, z offset: tools/mkmesh.py BAKE); normals are 2.14 and computed from these vertices.")
+    L.append("   bodylen: longest side of the L0 bounding box, radius: largest distance of an L0 vertex from the")
+    L.append("   origin (the pitch rotation centre), both in world units. */")
+    L.append("/* axis 0/1/2 = x/y/z, term index into mesh_term_names, mult in 1/1000 (scale of the axis baked in),")
+    L.append("   vertices at gv[first..first+count) */")
     L.append("typedef struct { unsigned char axis, term; short mult1000; unsigned short first, count; } MeshGroup;")
     L.append("typedef struct {")
-    L.append("    unsigned short nverts, npolys, ngroups; short bodylen;")
+    L.append("    unsigned short nverts, npolys, ngroups; short bodylen, radius;")
     L.append("    const MeshVert *verts; const MeshPoly *polys; const MeshGroup *groups; const unsigned short *gv;")
     L.append("} MeshLod;")
     L.append("")
     L.append("const char *const mesh_term_names[%d] = {%s};" % (len(TERMS), ", ".join('"%s"' % t for t in TERMS)))
     L.append("")
     for m in infos:
+        d, o = m["bake"]["d"], m["bake"]["o"]
+        bake = lambda pt: [d[a] * pt[a] + o[a] for a in range(3)]
+        b0 = [bake(v["p"]) for v in m["lods"][0]["vertices"]]
+        m["baked_bodylen"] = max(max(q[a] for q in b0) - min(q[a] for q in b0) for a in range(3))
+        m["baked_radius"] = max(length(q) for q in b0)
         for l in m["lods"]:
             tag = "%s_l%d" % (m["name"], l["lod"])
-            vs = l["vertices"]
+            vs = [bake(v["p"]) for v in l["vertices"]]
             for v in vs:
-                for c in v["p"]:
+                for c in v:
                     if abs(round(c)) > 32767:
                         raise SystemExit("mkmesh: coordinate out of 16-bit range in " + tag)
             L.append("static const MeshVert %s_v[%d] = {" % (tag, len(vs)))
-            L.append(",\n".join("    {%d, %d, %d}" % tuple(int(round(c)) for c in v["p"]) for v in vs))
+            L.append(",\n".join("    {%d, %d, %d}" % tuple(int(round(c)) for c in v) for v in vs))
             L.append("};")
             L.append("static const MeshPoly %s_p[%d] = {" % (tag, len(l["polygons"])))
             rows = []
             for p in l["polygons"]:
                 v = p["v"] + [0] * (4 - len(p["v"]))
+                nn = unit(newell([vs[i] for i in p["v"]]))
                 rows.append("    {%d, 0, {%d, %d, %d, %d}, %d, %d, %d}" % (
-                    len(p["v"]), v[0], v[1], v[2], v[3], *[int(round(c * 16384)) for c in p["n"]]))
+                    len(p["v"]), v[0], v[1], v[2], v[3], *[int(round(c * 16384)) for c in nn]))
             L.append(",\n".join(rows))
             L.append("};")
             gv, grows = [], []
             for g in l["groups"]:
-                grows.append("    {%d, %d, %d, %d, %d}" % ("xyz".index(g["axis"]), TERMS.index(g["term"]),
-                                                          int(round(g["mult"] * 1000)), len(gv), len(g["vertices"])))
+                ax = "xyz".index(g["axis"])
+                grows.append("    {%d, %d, %d, %d, %d}" % (ax, TERMS.index(g["term"]),
+                                                          int(round(g["mult"] * d[ax] * 1000)), len(gv), len(g["vertices"])))
                 gv.extend(g["vertices"])
             L.append("static const MeshGroup %s_g[%d] = {" % (tag, len(grows)))
             L.append(",\n".join(grows))
@@ -637,8 +668,9 @@ def write_c(infos, notices, path):
         row = []
         for l in m["lods"]:
             tag = "%s_l%d" % (m["name"], l["lod"])
-            row.append("{%d, %d, %d, %d, %s_v, %s_p, %s_g, %s_gv}" % (
-                l["vertex_count"], len(l["polygons"]), len(l["groups"]), int(round(m["body_length"])), tag, tag, tag, tag))
+            row.append("{%d, %d, %d, %d, %d, %s_v, %s_p, %s_g, %s_gv}" % (
+                l["vertex_count"], len(l["polygons"]), len(l["groups"]), int(round(m["baked_bodylen"])),
+                int(round(m["baked_radius"])) + 1, tag, tag, tag, tag))
         L.append("    {" + ", ".join(row) + "},  /* " + m["name"] + " L0 L1 L2 L3 */")
     L.append("};")
     with open(path, "w", newline="\n") as f:

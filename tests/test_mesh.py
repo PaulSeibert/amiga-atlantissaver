@@ -220,6 +220,56 @@ class MeshTests(unittest.TestCase):
             self.assertIn(line, orig)
             self.assertIn(line, head)
 
+    def _c_arrays(self, name, lod):
+        with open(os.path.join(MESHDIR, "meshes.c")) as f:
+            c = f.read()
+        tag = "%s_l%d" % (name, lod)
+        mv = re.search(r"static const MeshVert %s_v\[\d+\] = \{(.*?)\};" % tag, c, re.S)
+        mp = re.search(r"static const MeshPoly %s_p\[\d+\] = \{(.*?)\};" % tag, c, re.S)
+        mg = re.search(r"static const MeshGroup %s_g\[\d+\] = \{(.*?)\};" % tag, c, re.S)
+        verts = [tuple(int(x) for x in t) for t in re.findall(r"\{(-?\d+), (-?\d+), (-?\d+)\}", mv.group(1))]
+        polys = [tuple(int(x) for x in t) for t in re.findall(
+            r"\{(\d+), 0, \{(\d+), (\d+), (\d+), (\d+)\}, (-?\d+), (-?\d+), (-?\d+)\}", mp.group(1))]
+        groups = [tuple(int(x) for x in t) for t in re.findall(
+            r"\{(\d+), (\d+), (-?\d+), (\d+), (\d+)\}", mg.group(1))]
+        return verts, polys, groups
+
+    def test_c_vertices_are_baked(self):
+        # meshes.c holds the vertices after the static part of each Draw function's transform
+        # (shark: translate z -3000, scale x 2; whale: rotate 180 about y, scale 3, translate z 8000;
+        # dolphin: rotate 180 about y, translate z 7000); only the pitch rotation stays dynamic
+        bake = {"shark": ((2, 1, 1), (0, 0, -3000)), "whale": ((-3, 3, -3), (0, 0, 8000)),
+                "dolphin": ((-1, 1, -1), (0, 0, 7000))}
+        for name, (d, o) in bake.items():
+            raw = load(name)["lods"][0]["vertices"]
+            verts, _, _ = self._c_arrays(name, 0)
+            self.assertEqual(len(verts), len(raw), name)
+            for v, r in zip(verts, raw):
+                for a in range(3):
+                    self.assertLessEqual(abs(v[a] - (d[a] * r["p"][a] + o[a])), 1, "%s axis %d" % (name, a))
+
+    def test_c_group_multipliers_are_baked(self):
+        _, _, g = self._c_arrays("shark", 0)
+        axes_mults = {(a, m) for a, t, m, f, n in g}
+        self.assertIn((0, 2000), axes_mults)       # x segments: scale x 2 baked into the multiplier
+        self.assertIn((1, 17000), axes_mults)      # y segup * 17, scale y 1
+        _, _, g = self._c_arrays("whale", 0)
+        self.assertTrue({2700, 3000, 3300} <= {m for a, t, m, f, n in g if t == 3})   # seg3 x 0.9 / 1 / 1.1, times 3
+
+    def test_c_normals_match_baked_geometry(self):
+        for name in EXPECT:
+            for lod in range(4):
+                verts, polys, _ = self._c_arrays(name, lod)
+                for pi, pl in enumerate(polys):
+                    n = pl[0]
+                    pts = [verts[i] for i in pl[1:1 + n]]
+                    g = newell(pts)
+                    ln = norm(g)
+                    if ln < 8:                      # sliver: the 2.14 normal is not meaningful
+                        continue
+                    stored = [pl[5] / 16384.0, pl[6] / 16384.0, pl[7] / 16384.0]
+                    self.assertGreater(dot(g, stored) / ln, 0.99, "%s L%d poly %d" % (name, lod, pi))
+
     def test_c_has_four_levels(self):
         with open(os.path.join(MESHDIR, "meshes.c")) as f:
             c = f.read()

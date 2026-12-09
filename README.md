@@ -9,9 +9,9 @@
   Freeware by Paul Seibert &middot; &copy; 2026 Desert Palms Software
 </p>
 
-> **Status: milestone M2 (work in progress, not released).** The simulation, the renderer and the
-> window / full-screen shell run on Kickstart 1.3 and 3.1 with the default scene of a shark, a dolphin
-> and the mother whale. Measured speeds are in [docs/SPEC.md](docs/SPEC.md) section 9. The finished
+> **Status: milestone M5 (work in progress, not released).** The simulation, the renderer and the
+> window / full-screen shell run on Kickstart 1.3 and 3.1 and on an A1200 (WinUAE) with the default scene of a
+> shark, a dolphin and the mother whale; hotkeys change the scene while it runs. Measured speeds are in [docs/SPEC.md](docs/SPEC.md) section 9. The finished
 > README (screenshots, GIF, download links) comes with 1.0.
 
 ---
@@ -37,6 +37,10 @@ assembly, no FPU, fixed-point maths, a blitter polygon fill and true double buff
 - Several levels of mesh detail chosen at run time from distance and measured frame time, so one
   binary suits an A500 and an A1200.
 - Window and full-screen modes, `REPORT`, `BENCH`, `FLICKER` as in Rubiksaver.
+- Keys while it runs: `1`-`7` and `+`/`-` set the number of creatures (default 3: a shark, the dolphin and the
+  mother whale), `L` the level of detail (auto, L0 to L3), `P` the palette style, `G` the water gradient, `H`,
+  `Help` or `?` shows the keys, `F` window / full screen, `Space` pause, `Esc` or `Q` quit (a click quits in
+  full screen).
 
 ## Download and install
 
@@ -52,8 +56,8 @@ sort can show errors where two creatures overlap; not tested on real hardware.
 
 `./build.sh` (needs Docker with `amigadev/crosstools:m68k-amigaos`, and Python 3) builds
 `build/atlantissaver` and a test boot disk `build/atl-m2.adf`. Run it as `atlantissaver [FULL] [NOBLIT]
-[SEED n] [LOD n]`; keys F (window / full screen), Space (pause), Esc or Q (quit). `REPORT`, `BENCH` and
-`FLICKER` are the test commands (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
+[SCENE 1..7] [SEED n] [LOD n] [WATER 2|3] [SCROLL]`; the keys are listed under [Features](#features). `REPORT`,
+`BENCH`, `FLICKER` and (measurement build) `KEYS` are the test commands (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
 
 ## Testing
 

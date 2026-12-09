@@ -35,12 +35,14 @@ extern struct BitMap sbm[2];
 extern UBYTE *sbuf[2];
 extern int back;                        /* the buffer being drawn (the hidden one) */
 extern int swap_scroll;                 /* 1 = ScrollVPort + WaitTOF, 0 = MakeScreen + RethinkDisplay */
+extern int scroll_v33;                  /* 1 (option SCROLL): ScrollVPort below V39 too; 0 (default): MakeScreen + RethinkDisplay */
 extern int svp_lines, nstraddle, nskip;
 extern long nvb;
 typedef struct { short b0, b1, b2; } SwapLog;
 int disp_open(const UWORD *pal16, int gradient);   /* shows sbm[0], back = 1; swap_scroll by graphics version;
                                                       gradient: at most this many copper changes of pen 0 for
                                                       the water (UCopList, render_water_copper); 0 = flat */
+ULONG disp_cop_bpl1(void);                          /* BPL1PT in the running copper list (checks only) */
 void disp_close(void);
 void disp_swap(SwapLog *lg);            /* show sbm[back] (waits for the frame), then back ^= 1 */
 

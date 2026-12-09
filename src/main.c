@@ -2,13 +2,14 @@
  * the Amiga: Intuition window, F for a full-screen 320x200x4 double-buffered screen with an OS
  * UCopList water gradient, blitter fill. V33 APIs only, 68000, no FPU (SPEC 3, 5).
  *
- *   atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n] [WATER 2|3]    the scene
+ *   atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n] [WATER 2|3] [SCROLL]    the scene
  *                             SCENE 3 (default, D1): one shark (the original's -num_sharks 1), the dolphin
  *                             and the mother whale; 5: three sharks too; 7: four sharks and the baby.
  *                             NOKERNEL: the C reference kernels instead of the 68000 ones
  *                             WATER: the full-screen water gradient (render.c): 2 dithered per line along a
  *                             hue-keeping path (97 copper changes; default with ScrollVPort, V39+), 3 the same
  *                             path with 9 changes (default below V39: RethinkDisplay merges the list per frame)
+ *                             SCROLL: swap by ScrollVPort below V39 too, with the full gradient (slower on KS1.3)
  *   atlantissaver REPORT      deterministic self-test text (report.c), Work:atl-report-KK.txt
  *   atlantissaver BENCH       renderer timing, Work:atl-bench-KK.txt
  *   atlantissaver FLICKER     swap timing in full screen, Work:atl-flicker-KK.txt
@@ -185,7 +186,7 @@ static int open_display(void)
         struct Screen *s;
         int wh;
         cfg.focal = 275; cfg.cx = 160; cfg.cy = 100; cfg.xshift = 0;
-        render_water_style = water_arg >= 0 ? water_arg : GfxBase->LibNode.lib_Version >= 39 ? 2 : 3;
+        render_water_style = water_arg >= 0 ? water_arg : (GfxBase->LibNode.lib_Version >= 39 || scroll_v33) ? 2 : 3;
         if (!disp_open(pal, water)) return 0;          /* water: copper changes allowed */
         s = scr;
         wh = SH - (s->BarHeight + 1);
@@ -510,8 +511,8 @@ static int do_bench(void)
 
 /* ---------------------------------------------------------------- FLICKER */
 #ifdef ATL_MEASURE
-#define NLIVE 4                /* + D1 as M3 ran it (ten bands) */
-#define NSHOTS 8               /* + the poses with water styles 0 and 2, the 2nd frame after opening */
+#define NLIVE 5                /* + D1 as M3 ran it, + D1 gradient without ScrollVPort below V39 */
+#define NSHOTS 9               /* + the poses with water styles 0 and 2, the 2nd frame after opening, SCROLL */
 #else
 #define NLIVE 3
 #define NSHOTS 5
@@ -527,8 +528,8 @@ static int do_flicker(void)
         ULONG t0, t1;
         int lo = 999, hi = 0, top;
         long sum = 0;
-        if (method == 1 && GfxBase->LibNode.lib_Version < 39) {
-            pr("ScrollVPort needs graphics V39: skipped on this Kickstart\n");
+        if (method == 1 && GfxBase->LibNode.lib_Version < 39 && !scroll_v33) {
+            pr("ScrollVPort below V39 is off (option SCROLL): skipped on this Kickstart\n");
             continue;
         }
         if (!open_display()) { pr("FAIL: cannot open the screen\n"); close_display(); goto done; }
@@ -572,6 +573,7 @@ static int do_flicker(void)
             int lo = 999, hi = 0;
             sn = pass < 3 ? 3 + 2 * pass : 3;
             water_arg = pass == 3 ? 0 : -1;
+            scroll_v33 = pass == 4;
             demo = 0; scene_n = sn;
             if (!open_display()) { pr("FAIL: cannot open the screen\n"); close_display(); break; }
             nstraddle = nskip = 0; nvb = 0; svp_lines = 100;
@@ -594,7 +596,7 @@ static int do_flicker(void)
             }
             t1 = now_ticks();
             pr("live scene %ld%s (sim in real time, swap by %s): %ld frames in %ld ticks = %q fps; %ld sim ticks run of %ld due (%ld percent of real time); %ld polygons drawn per frame; swap call %ld..%ld lines; %s %ld/%ld\n",
-               (long)sn, pass == 3 ? ", as M3" : "", swap_scroll ? "ScrollVPort" : "MakeScreen + RethinkDisplay", (long)n, (long)(t1 - t0), fps10((long)(t1 - t0), n),
+               (long)sn, pass == 3 ? ", as M3" : pass == 4 ? ", SCROLL (full gradient)" : "", swap_scroll ? "ScrollVPort" : "MakeScreen + RethinkDisplay", (long)n, (long)(t1 - t0), fps10((long)(t1 - t0), n),
                ran, due, due ? ran * 100 / due : 0L, drawn / n, (long)lo, (long)hi,
                swap_scroll ? "ScrollVPort calls into the next frame" : "RethinkDisplay spanned a vertical blank",
                swap_scroll ? (long)nstraddle : (long)nskip, (long)n);
@@ -604,6 +606,7 @@ static int do_flicker(void)
         }
         scene_n = 3; demo = 1;
         water_arg = -1;
+        scroll_v33 = 0;
     }
 #ifdef ATL_MEASURE   /* measurement build (tests/emu/run.sh, ATL_MEASURE=1 ./build.sh): not in the release binary */
     {   /* what the per-line water costs a MakeScreen + RethinkDisplay swap (the KS1.3 path: MrgCop merges the UCopList
@@ -636,12 +639,13 @@ static int do_flicker(void)
         water = WATER_MAXCOP;
         water_arg = -1;
     }
-    {   /* open, draw, close three times (as F and quit-restart do): memory back? */
+    {   /* open, draw, close three times (as F and quit-restart do), by default and with SCROLL: memory back? */
         int r, f;
         RenderStats st;
-        for (r = 0; r < 1; r++) {
+        for (r = 0; r < 2; r++) {
             ULONG m0 = avail_all(), c0 = avail_chip();
             int k;
+            scroll_v33 = r;
             for (k = 0; k < 3; k++) {
                 if (!open_display()) { pr("FAIL: cannot open the screen\n"); close_display(); break; }
                 k_fill_target((UBYTE **)sbm[back].Planes);
@@ -649,9 +653,30 @@ static int do_flicker(void)
                 close_display();
             }
             pr("open + 5 frames + close x3 (%s): memory %ld bytes, chip %ld bytes not returned\n",
-               "default swap", (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
+               r ? "SCROLL" : "default swap", (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
             pr("R memtrip scroll=%ld any=%ld chip=%ld\n", (long)r, (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
         }
+        scroll_v33 = 0;
+    }
+    if (open_display()) {
+        /* does ScrollVPort put the new RasInfo bitmap into the running copper list (also below V39, M4)? */
+        long lines = 0;
+        int ok = 0, k;
+        for (k = 0; k < 4; k++) {
+            ULONG v0 = vbcount;
+            int b0 = beam(), b1;
+            scr->ViewPort.RasInfo->BitMap = &sbm[(k + 1) & 1];
+            ScrollVPort(&scr->ViewPort);
+            b1 = beam();
+            lines += (long)(vbcount - v0) * 313 + b1 - b0;
+            WaitTOF(); WaitTOF();
+            ok += disp_cop_bpl1() == (ULONG)sbm[(k + 1) & 1].Planes[0];
+            pr("ScrollVPort probe %ld: copper BPL1PT %lx, buffer 0 %lx, buffer 1 %lx\n", (long)k, disp_cop_bpl1(),
+               (ULONG)sbm[0].Planes[0], (ULONG)sbm[1].Planes[0]);
+        }
+        pr("ScrollVPort: %ld of 4 swaps reached the copper list, %ld raster lines per call\n", (long)ok, lines / 4);
+        pr("R scrollprobe ok=%ld lines=%ld\n", (long)ok, lines / 4);
+        close_display();
     }
 #endif
     rc = 0;
@@ -670,6 +695,7 @@ static int do_shots(void)
         fullscreen = (m != 0);                                    /* poses with palette styles 0 (M2) and 2, and with */
         render_palette_style = m == 3 ? 0 : m == 4 ? 2 : 1;       /* water styles 0 (M3 bands) and 1 */
         water_arg = m == 5 ? 0 : m == 6 ? 2 : -1;
+        scroll_v33 = m == 8;
         init_scene();
         if (m == 2) { demo = 0; scene_sim(&sim, scene_n, (ULONG)seed); }
         if (!open_display()) { close_display(); continue; }
@@ -681,12 +707,13 @@ static int do_shots(void)
         }
         shot(m == 0 ? "window" : m == 1 ? "full-poses" : m == 2 ? "full-sim" : m == 3 ? "full-poses-style0" :
              m == 4 ? "full-poses-style2" : m == 5 ? "full-poses-water0" : m == 6 ? "full-poses-water2" :
-             "full-first");
+             m == 7 ? "full-first" : "full-scroll");
         close_display();
         demo = 1;
     }
     render_palette_style = 1;
     water_arg = -1;
+    scroll_v33 = 0;
     return 0;
 }
 
@@ -739,11 +766,12 @@ int main(int argc, char **argv)
         else if (arg_is(a, "DEMO")) demo = 1;
         else if (arg_is(a, "SEED") && i + 1 < argc) seed = (int)arg_num(argv[++i]);
         else if (arg_is(a, "LOD") && i + 1 < argc) lodarg = (int)arg_num(argv[++i]);
+        else if (arg_is(a, "SCROLL")) scroll_v33 = 1;
         else if (arg_is(a, "WATER") && i + 1 < argc) water_arg = (int)arg_num(argv[++i]) == 3 ? 3 : 2;
         else {
             static const char usage[] = "Atlantissaver 0.2 (c) 2026 Desert Palms Software. Freeware.\n"
                   "Usage: atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n] [WATER 2|3]\n"
-                  "       | REPORT | BENCH | FLICKER\n"
+                  "       [SCROLL] | REPORT | BENCH | FLICKER\n"
                   "Keys: F full screen, Space pause, Esc or Q quit\n";
             Write(Output(), (APTR)usage, sizeof usage - 1);
             libs_close();

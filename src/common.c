@@ -201,6 +201,8 @@ struct BitMap sbm[2];
 UBYTE *sbuf[2];
 int back;
 int swap_scroll;
+int scroll_v33;                        /* option SCROLL: ScrollVPort below graphics V39 too (M4: it reaches the copper
+                                          list on KS1.3, but costs about 216 raster lines per call there) */
 int svp_lines = 100, nstraddle, nskip;
 long nvb;
 
@@ -247,7 +249,7 @@ int disp_open(const UWORD *pal16, int gradient)
         }
     }
     back = 1;
-    swap_scroll = GfxBase->LibNode.lib_Version >= 39;
+    swap_scroll = GfxBase->LibNode.lib_Version >= 39 || scroll_v33;
     vb_add();
     return 1;
 }
@@ -269,6 +271,24 @@ void disp_close(void)
     for (k = 0; k < 2; k++)
         if (sbuf[k]) { FreeMem(sbuf[k], 4 * PLSZ); sbuf[k] = NULL; }
 }
+
+#ifdef ATL_MEASURE
+/* the first BPL1PT the running (long-frame) hardware copper list loads, 0 if none: read only, for checks */
+ULONG disp_cop_bpl1(void)
+{
+    struct cprlist *c = GfxBase->ActiView ? GfxBase->ActiView->LOFCprList : NULL;
+    UWORD *p;
+    ULONG hi = 0, lo = 0;
+    int n, got = 0;
+    if (!c || !c->start) return 0;
+    for (p = c->start, n = 0; n < c->MaxCount && n < 4000; n++, p += 2) {
+        if (p[0] == 0xFFFF && p[1] == 0xFFFE) break;
+        if (p[0] == 0x0E0 && !(got & 1)) { hi = p[1]; got |= 1; }
+        if (p[0] == 0x0E2 && !(got & 2)) { lo = p[1]; got |= 2; }
+    }
+    return got == 3 ? (hi << 16) | lo : 0;
+}
+#endif
 
 void disp_swap(SwapLog *lg)
 {

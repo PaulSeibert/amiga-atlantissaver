@@ -35,7 +35,7 @@ extern struct BitMap sbm[2];
 extern UBYTE *sbuf[2];
 extern int back;                        /* the buffer being drawn (the hidden one) */
 extern int swap_scroll;                 /* 1 = ScrollVPort + WaitTOF, 0 = MakeScreen + RethinkDisplay */
-#define SWAP_ASYNC_DEFAULT 0             /* M5: 1 = the KS1.3 swap in its own task */
+#define SWAP_ASYNC_DEFAULT 1             /* M5: 1 = the KS1.3 swap in its own task */
 extern int swap_async;                  /* 1 (M5): below V39 MakeScreen + RethinkDisplay run in a swap task */
 extern int scroll_v33;                  /* 1 (option SCROLL): ScrollVPort below V39 too; 0 (default): MakeScreen + RethinkDisplay */
 extern int svp_lines, nstraddle, nskip;

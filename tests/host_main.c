@@ -15,7 +15,7 @@ int main(int argc, char **argv)
     static Proj p;
     RenderCfg c;
     long seed, ticks;
-    int i, lod = -1;
+    int i, lod = -1, nsharks = 4, baby = 1;
     const char *proj = NULL;
     static const char *names[NFISH] = {"shark0", "shark1", "shark2", "shark3", "dolphin", "mom", "baby"};
     static const int show[3] = {F_SHARK0, F_DOLPHIN, F_MOM};
@@ -29,14 +29,19 @@ int main(int argc, char **argv)
             proj = argv[i + 1];
             lod = !strcmp(argv[i + 2], "auto") ? -1 : atoi(argv[i + 2]);
             i += 2;
-        }
+        } else if (!strcmp(argv[i], "--sharks") && i + 1 < argc)
+            nsharks = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--nobaby"))
+            baby = 0;
     deform_init();
-    sim_init(&s, (ULONG)seed);
+    sim_init_scene(&s, (ULONG)seed, nsharks, baby);
     while (ticks-- > 0)
         sim_tick(&s);
     printf("atlantis seed=%ld ticks=%lu scale=0.8\n", seed, (unsigned long)s.ticks);
     for (i = 0; i < NFISH; i++) {
         const Fish *f = &s.f[i];
+        if (i >= nsharks && i < F_DOLPHIN)
+            continue;                                       /* not in the scene (the reference lists only these) */
         printf("%-7s %.3f %.3f %.3f %.4f %.4f %.4f %.4f %.3f %.4f\n", names[i], f->x / 256.0, f->y / 256.0,
                f->z / 256.0, deg(f->phi), deg(f->theta), deg(f->psi), f->v / 16777216.0, f->htail / 65536.0,
                f->vtail / 65536.0);

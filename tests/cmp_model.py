@@ -29,7 +29,12 @@ SHORT = [(s, t, l, True) for s, t, l in
           (7, 80, "auto"), (8, 120, "3"), (9, 100, "2"), (10, 60, "auto"), (11, 50, "auto")]]
 LONG = [(3, 1500, "2", False), (4, 3000, "auto", False), (7, 2000, "auto", False), (12, 4000, "2", False),
         (13, 800, "0", False)]
-CASES = SHORT + LONG
+# The default scene (SPEC D1): the original with -num_sharks 1; the C sim does not tick the baby (never
+# drawn, it influences nothing), so its state is not compared. (seed, ticks, lod, with_sharks, nsharks)
+D1 = [(s, t, l, True, 1) for s, t, l in
+      [(1, 0, "auto"), (1, 150, "auto"), (2, 300, "auto"), (3, 200, "2"), (5, 100, "auto"), (14, 250, "auto")]] + \
+     [(s, t, l, False, 1) for s, t, l in [(4, 3000, "auto"), (12, 2000, "2")]]
+CASES = [c + (4,) for c in SHORT + LONG] + D1
 TOL_POS = 60.0
 TOL_V = 0.02
 TOL_HTAIL = 1.0
@@ -66,16 +71,17 @@ def angdiff(a, b):
     return min(d, 360.0 - d)
 
 
-def compare(atl, meshdir, seed, ticks, lod, sharks, worst, fails):
+def compare(atl, meshdir, seed, ticks, lod, sharks, nsharks, worst, fails):
     a = ["%d" % seed, "%d" % ticks]
-    ref = parse(run([sys.executable, REF] + a + ["--project", meshdir, lod]))
-    got = parse(run([atl] + a + ["--project", meshdir, lod]))
-    tag = "seed %d ticks %d lod %s" % (seed, ticks, lod)
+    extra = [] if nsharks == 4 else ["--sharks", "%d" % nsharks]
+    ref = parse(run([sys.executable, REF] + a + extra + ["--project", meshdir, lod]))
+    got = parse(run([atl] + a + extra + (["--nobaby"] if nsharks != 4 else []) + ["--project", meshdir, lod]))
+    tag = "seed %d ticks %d lod %s sharks %d" % (seed, ticks, lod, nsharks)
 
     def fail(msg):
         fails.append("%s: %s" % (tag, msg))
     for name, r in ref[0].items():
-        if name.startswith("shark") and not sharks:
+        if (name.startswith("shark") and not sharks) or (name == "baby" and nsharks != 4):
             continue
         g = got[0].get(name)
         if g is None:
@@ -121,14 +127,19 @@ def main():
     worst = {"px": 0.0, "pos": 0.0, "v": 0.0, "htail": 0.0, "angle": 0.0}
     fails = []
     drawn = 0
-    for seed, ticks, lod, sharks in CASES:
-        proj = compare(atl, meshdir, seed, ticks, lod, sharks, worst, fails)
+    for seed, ticks, lod, sharks, nsharks in CASES:
+        proj = compare(atl, meshdir, seed, ticks, lod, sharks, nsharks, worst, fails)
         drawn += sum(1 for (h, _) in proj.values() if h[2])
     for f in fails[:25]:
         print("FAIL " + f)
     print("worst: pixel %.3f, position %.1f units, angle %.3f deg (limit %.3f), v %.4f, htail %.3f deg; "
           "%d creature views drawn in %d cases" % (worst["px"], worst["pos"], worst["angle"], TOL_ANGLE,
                                                    worst["v"], worst["htail"], drawn, len(CASES)))
+    for seed, ticks, lod, sharks, nsharks in D1:              # the D1 dump lists exactly the scene's creatures
+        names = [ln.split()[0] for ln in run([atl, "%d" % seed, "0", "--sharks", "1", "--nobaby"]).splitlines()[1:]]
+        if names != ["shark0", "dolphin", "mom", "baby"]:
+            fails.append("D1 dump names %s" % names)
+        break
     if drawn < 15:
         print("FAIL: too few visible creatures to prove the projection (%d)" % drawn)
         fails.append("few drawn")

@@ -441,6 +441,11 @@ def main(argv):
     args = argv[1:]
     scale = 0.8
     meshdir = lod_arg = None
+    nsharks = NUM_SHARKS
+    if "--sharks" in args:                       # the original's -num_sharks (1..4)
+        i = args.index("--sharks")
+        nsharks = int(args[i + 1])
+        del args[i:i + 2]
     if "--scale" in args:
         i = args.index("--scale")
         scale = float(args[i + 1])
@@ -450,8 +455,8 @@ def main(argv):
         meshdir, lod_arg = args[i + 1], args[i + 2]
         del args[i:i + 3]
     if len(args) != 2:
-        raise SystemExit("usage: ref_model.py SEED TICKS [--scale S] [--project MESHDIR LOD]")
-    s = Sim(int(args[0]), scale)
+        raise SystemExit("usage: ref_model.py SEED TICKS [--scale S] [--sharks N] [--project MESHDIR LOD]")
+    s = Sim(int(args[0]), scale, nsharks)
     for _ in range(int(args[1])):
         s.tick()
     sys.stdout.write(s.dump())

@@ -35,14 +35,20 @@ typedef struct {
     Fish f[NFISH];
     ULONG rng;                           /* the 31-bit LCG state (tools/ref_model.py Lcg) */
     ULONG ticks;
-    UBYTE whaledir, pad[3];
+    UBYTE whaledir, nsharks;             /* sharks in the scene: the original's -num_sharks (1..4) */
+    UBYTE live[NFISH];                   /* 1 = ticked; a creature that is never drawn and influences no
+                                            other (the baby) may be left out: its own state then stops */
+    UBYTE pad[3];
 } Sim;
 
 enum { K_SHARK = 0, K_WHALE = 1, K_DOLPHIN = 2 };   /* = rows of mesh_lods */
 
 #define V_ONE (1L << 24)
 
-void sim_init(Sim *s, ULONG seed);       /* the original's InitFishs, with our LCG draw order */
+void sim_init(Sim *s, ULONG seed);       /* the original's InitFishs, with our LCG draw order (4 sharks) */
+/* the same with the original's -num_sharks (1..4: fewer random draws, so another start state) and
+   baby = 0 to leave the baby whale out of the ticks (it is never drawn in D1 and steers nothing) */
+void sim_init_scene(Sim *s, ULONG seed, int nsharks, int baby);
 void sim_tick(Sim *s);                   /* one 1/50 s tick: every per-frame increment x 0.8 */
 
 /* ---- deformation (deform.c) --------------------------------------------------------------- */

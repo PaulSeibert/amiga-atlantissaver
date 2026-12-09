@@ -6,4 +6,4 @@ hyp      400  357     # hyp_l, one call
 tick3    100  3440    # one 1/50 s tick of the D1 scene (shark, dolphin, mother whale)
 project  20   22650   # render_project of the three posed creatures at L2 (offsets, deform, matrices, transform)
 offsets  20   4680    # deform_offsets, the three creatures
-nofill   10   52060   # render_frame without fills (project, cull, shade, sort, draw loop)
+nofill   10   50300   # render_frame without fills (project, cull, shade, sort, draw loop)

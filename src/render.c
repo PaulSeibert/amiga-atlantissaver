@@ -123,16 +123,22 @@ int render_shade_pen(LONG d, int far_set)
     return pen + (far_set ? PEN_FAR : PEN_NEAR);
 }
 
-static void sort_far_first(int n)
+/* stable insertion sort, larger depth first. M5: the key moves with its index (skey), so the inner loop compares
+   skey[pp - 1] instead of key[ord[pp - 1]]: the same comparisons in the same order, the same permutation as M4. */
+static LONG skey[MESH_MAXP];
+
+static void __attribute__((optimize("no-tree-loop-distribute-patterns"))) sort_far_first(int n)
 {
     int i;
-    for (i = 0; i < n; i++) {                               /* stable insertion sort, larger depth first */
-        int pp = i;
+    for (i = 0; i < n; i++) {
         LONG k = key[i];
-        while (pp > 0 && key[ord[pp - 1]] < k) {
+        int pp = i;
+        while (pp > 0 && skey[pp - 1] < k) {
+            skey[pp] = skey[pp - 1];
             ord[pp] = ord[pp - 1];
             pp--;
         }
+        skey[pp] = k;
         ord[pp] = (short)i;
     }
 }
@@ -152,7 +158,8 @@ static int draw_creature(const Fish *f, const RenderCfg *c, RenderStats *st)
     n = k_cull(lod, p.sx, p.sy, p.sz, p.lobj, p.depth > FAR_CUE, c->penmap, key, info);
     sort_far_first(n);
     for (i = 0; i < n; i++) {
-        const MeshPoly *q = &lod->polys[info[ord[i]] & 255];
+        UWORD in = info[ord[i]];
+        const MeshPoly *q = &lod->polys[in & 255];
         short x[4], y[4];
         int k, m = q->n;
         for (k = 0; k < m; k++) {
@@ -160,11 +167,11 @@ static int draw_creature(const Fish *f, const RenderCfg *c, RenderStats *st)
             y[k] = p.sy[q->v[k]];
         }
         if (m == 3)
-            k_fill_tri(x, y, info[ord[i]] >> 8);
+            k_fill_tri(x, y, in >> 8);
         else
-            k_fill_quad(x, y, info[ord[i]] >> 8);
-        st->drawn++;
+            k_fill_quad(x, y, in >> 8);
     }
+    st->drawn += n;
     return 1;
 }
 

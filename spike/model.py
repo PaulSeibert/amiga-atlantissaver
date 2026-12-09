@@ -383,15 +383,15 @@ def m2_main(m0dir, d):
             a, b = c.cull[meth]
             print(f"   {name:18s} {a:6.0f} + {b:6.1f} us/triangle")
     print("3. triangle fill (us per triangle): filler  real/CPU-only  pens  area  pixels  us  blitter polls/tri")
-    names = {0: "blit_quad  ", 1: "k_blit_tri ", 2: "k_blit_list"}
+    run1 = any(r["_"] == "kscenedirty" for r in c.scene)     # m2k-*-r1: variants 4/5 = k_blit_list (dropped)
+    names = {0: "blit_quad  ", 1: "k_blit_tri ", 2: "k_blit_list" if run1 else "k_blit_tri+guard"}
     for meth, real, dith, a, p, u, w in c.fill_rows:
         print(f"   {names[meth]} {'real' if real else 'CPU '} {'dither' if dith else 'flat  '} {a:4d} {p:6.1f} {u:7.0f}  {w:6.1f}")
     for (meth, real, dith), (a, b) in sorted(c.fill.items()):
         print(f"   fit {names[meth]} {'real' if real else 'CPU-only'} {'dither' if dith else 'flat'}: {a:.0f} us + {b:.2f} us/pixel")
     # scenes
-    run1 = any(r["_"] == "kscenedirty" for r in c.scene)     # m2k-*-r1: variants 4/5 = k_blit_list (dropped)
     if not run1:
-        VNAME[4] = "all kernels + guard band"; KERN[4] = dict(xform=2, deform=1, cull=1, fill=1)
+        VNAME[4] = "all kernels + guard band"; KERN[4] = dict(xform=2, deform=1, cull=1, fill=2)
     stats = {(r["lod"], r["fish"], r["var"]): r for r in c.scene if r["_"] == "kscenestat"}
     draws = {(r["lod"], r["fish"], r["var"]): r for r in c.scene if r["_"] == "kscenedraw"}
     lives = {(r["lod"], r["fish"], r["var"]): r for r in c.scene if r["_"] == "kscenelive"}
@@ -431,7 +431,7 @@ def m2_main(m0dir, d):
             for rule, rl in ((1.0, "frame"), (0.7, "70 % rule")):
                 limit = rule * 1e6 / fps
                 out = []
-                for var in (0, 3, 4):
+                for var in (0, 4 if not run1 else 3):
                     best = 0
                     for P in range(6, 1500, 2):
                         fl = [(P * f, 0.8 * P * f, P * f * VISF, pix * f, 0.56 * P * f) for f in split]
@@ -439,8 +439,8 @@ def m2_main(m0dir, d):
                         if dd + ov <= limit:
                             best = P
                     out.append(best)
-                print(f"   {pix:5d} px {fps:2d} fps ({rl:9s} {limit / 1000:5.1f} ms incl. swap): C P <= {out[0]:4d}, "
-                      f"kernels+k_blit_tri P <= {out[1]:4d} (~{out[1] * VISF:.0f} drawn), kernels+k_blit_list P <= {out[2]:4d} (~{out[2] * VISF:.0f} drawn)")
+                print(f"   {pix:5d} px {fps:2d} fps ({rl:9s} {limit / 1000:5.1f} ms incl. swap): C P <= {out[0]:4d} (~{out[0] * VISF:.0f} drawn), "
+                      f"{VNAME[4 if not run1 else 3]} P <= {out[1]:4d} (~{out[1] * VISF:.0f} drawn)")
 
 
 if __name__ == "__main__":

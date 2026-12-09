@@ -4,5 +4,6 @@ k_deform: 20000 calls, 4048169 group members: 0 calls differ
 k_cull: 10000 calls, 744484 triangles (339235 front-facing): 0 calls differ
 k_blit_tri vs blit_quad 320x200x4: 20006 triangles in 1309 frames (3126 declined by both), 297122 blits simulated: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
 k_blit_tri vs blit_quad 272x136x4: 5002 triangles in 326 frames (808 declined by both), 73480 blits simulated: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
-k_blit_list vs k_blit_tri 320x200x4: 20012 triangles in 973 frames (3181 declined): 0 frames differ, 0 wrong stops, scratch left dirty 0, simulator errors 0
+k_blit_tri with a 64 px guard band vs blit_quad on a 448x328 buffer, cropped: 20008 triangles (8475 across an edge, 6369 declined) in 1306 frames: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+k_blit_tri with a 32 px guard band vs blit_quad on a 336x200 buffer, cropped: 5004 triangles (1367 across an edge, 2328 declined) in 305 frames: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
 k_fuzz PASS

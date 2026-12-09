@@ -53,3 +53,20 @@ copied to `J:\amiga\presets` by `run.sh`.
   the top vertex is repeated**; repeating the bottom vertex can change the bottom row.
 - (C) The `UCopList` gradient works on KS1.3 and KS3.1 and survives both swap methods (300/300
   swaps each); `CloseScreen` frees it (AvailMem equal).
+
+## M2: 68000 assembly kernels (branch m2-kernels)
+
+The kernels themselves are in `../src/asm/` (`kernels.h` = interface and exact formulas,
+`kref.c` = C references, `kglue.c` = table and pen set-up, `k_xform.s`, `k_deform.s`, `k_cull.s`,
+`k_blittri.s`). Spike-side:
+
+| Path | What |
+|---|---|
+| `tests/run_kfuzz.sh`, `tests/k_fuzz.c` | every kernel against its reference on a 68000 under vamos; the blitter kernels on a software blitter (`tests/ksim.c`, hook `tests/ksimhook.s`) against Rubik's `blit_quad`. `KSTUB=1`: stubs (red run), `KNEG=1`: a one-line bug in k_blittri.s (negative control) |
+| `src/atlkern.c`, `kbuild.sh`, `krun.sh`, `run-kemu.ps1` | WinUAE benchmark disk `atl-m2k.adf` (KBENCH: per-item C vs assembly, KREPORT checksums on the real blitter; KSCENE: the M0 scenes with the C pipeline and with the kernels), result files `Work:atk-*`, folders `results/m2k-<tag>-<run>/`, all under the emulator lock |
+| `tests/decl_host.c` | host: why the blitter path declines triangles in the scenes (they cross the screen edge) |
+| `src/kpair_dropped.s`, `src/klist_dropped.s` | levers tried and dropped (pair merging: not pixel-identical; software pipeline: slower), with their runs |
+| `model.py --m2 results/k13-run1 results/m2k-k13-r2` | M2 cost table, scene validation, triangle budget |
+
+    spike/tests/run_kfuzz.sh 20000 20000 20000    # PASS (results/kfuzz.txt)
+    spike/krun.sh r3 k13 k31                       # WinUAE, one machine at a time, emulator lock

@@ -24,5 +24,12 @@ k_blit_tri vs blit_quad 320x200x4: 2017 triangles in 127 frames (2017 declined b
   blit diff in frame 0 (28 triangles), plane 1
   blit diff in frame 0 (28 triangles), plane 2
 k_blit_tri vs blit_quad 272x136x4: 504 triangles in 31 frames (504 declined by both), 3616 blits simulated: 124 frames differ, 412 return codes differ, scratch left dirty 0, simulator errors 0
-k_blit_list vs k_blit_tri 320x200x4: 2012 triangles in 104 frames (2012 declined): 0 frames differ, 1030 wrong stops, scratch left dirty 0, simulator errors 0
+  guard diff in frame 0 (8 triangles), plane 0 row 101
+  guard diff in frame 0 (8 triangles), plane 1 row 100
+  guard diff in frame 0 (8 triangles), plane 2 row 101
+k_blit_tri with a 64 px guard band vs blit_quad on a 448x328 buffer, cropped: 2011 triangles (827 across an edge, 662 declined) in 118 frames: 455 frames differ, 1349 return codes differ, scratch left dirty 0, simulator errors 0
+  guard diff in frame 0 (12 triangles), plane 0 row 60
+  guard diff in frame 0 (12 triangles), plane 1 row 60
+  guard diff in frame 0 (12 triangles), plane 2 row 60
+k_blit_tri with a 32 px guard band vs blit_quad on a 336x200 buffer, cropped: 506 triangles (155 across an edge, 224 declined) in 31 frames: 124 frames differ, 282 return codes differ, scratch left dirty 0, simulator errors 0
 k_fuzz FAIL

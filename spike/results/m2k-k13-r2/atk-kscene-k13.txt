@@ -1,0 +1,61 @@
+atlkern KSCENE: exec 34.0 graphics 34.1, chip free 439344, fast free 259600, AttnFlags 00000000
+R kick=k13 gfx=34
+display: 320x200x4 custom screen, swap by MakeScreen+RethinkDisplay
+
+scene L2, 3 creatures, C (M0 pipeline): per frame 106 triangles / 84 vertices submitted, 49.3 visible, 6042 visible pixels, declined 11.6; consecutive same pen 11.5, of them sharing an edge 7.2; under 4 px 0.2, under 16 px 3.5
+R kscenestat lod=2 fish=3 var=0 tris=106 verts=84 vis10=493 area=6042 declined10=116 samepen10=115 merge10=72 tiny4x10=2 tiny16x10=35
+   draw only (clear + creatures, no swap): 109 ticks/20 frames = 109.0 ms/frame
+R kscenedraw lod=2 fish=3 var=0 frames=20 ticks=109
+   live (draw + swap by MakeScreen+RethinkDisplay): 80 frames in 490 ticks = 8.16 fps, 6.12 vertical blanks per frame
+R kscenelive lod=2 fish=3 var=0 frames=80 ticks=490 vb=490
+
+scene L2, 3 creatures, asm math (k_deform, k_xform, k_cull) + blit_quad: per frame 106 triangles / 84 vertices submitted, 49.2 visible, 6046 visible pixels, declined 11.7; consecutive same pen 11.5, of them sharing an edge 7.2; under 4 px 0.1, under 16 px 3.5
+R kscenestat lod=2 fish=3 var=1 tris=106 verts=84 vis10=492 area=6046 declined10=117 samepen10=115 merge10=72 tiny4x10=1 tiny16x10=35
+   draw only (clear + creatures, no swap): 104 ticks/20 frames = 104.0 ms/frame
+R kscenedraw lod=2 fish=3 var=1 frames=20 ticks=104
+   live (draw + swap by MakeScreen+RethinkDisplay): 80 frames in 475 ticks = 8.42 fps, 5.93 vertical blanks per frame
+R kscenelive lod=2 fish=3 var=1 frames=80 ticks=475 vb=475
+
+scene L2, 3 creatures, C math + k_blit_tri: per frame 106 triangles / 84 vertices submitted, 49.3 visible, 6042 visible pixels, declined 11.6; consecutive same pen 11.5, of them sharing an edge 7.2; under 4 px 0.2, under 16 px 3.5
+R kscenestat lod=2 fish=3 var=2 tris=106 verts=84 vis10=493 area=6042 declined10=116 samepen10=115 merge10=72 tiny4x10=2 tiny16x10=35
+   draw only (clear + creatures, no swap): 94 ticks/20 frames = 94.0 ms/frame
+R kscenedraw lod=2 fish=3 var=2 frames=20 ticks=94
+   live (draw + swap by MakeScreen+RethinkDisplay): 80 frames in 429 ticks = 9.32 fps, 5.36 vertical blanks per frame
+R kscenelive lod=2 fish=3 var=2 frames=80 ticks=429 vb=429
+
+scene L2, 3 creatures, all kernels: per frame 106 triangles / 84 vertices submitted, 49.2 visible, 6046 visible pixels, declined 11.7; consecutive same pen 11.5, of them sharing an edge 7.2; under 4 px 0.1, under 16 px 3.5
+R kscenestat lod=2 fish=3 var=3 tris=106 verts=84 vis10=492 area=6046 declined10=117 samepen10=115 merge10=72 tiny4x10=1 tiny16x10=35
+   draw only (clear + creatures, no swap): 89 ticks/20 frames = 89.0 ms/frame
+R kscenedraw lod=2 fish=3 var=3 frames=20 ticks=89
+   live (draw + swap by MakeScreen+RethinkDisplay): 80 frames in 405 ticks = 9.87 fps, 5.06 vertical blanks per frame
+R kscenelive lod=2 fish=3 var=3 frames=80 ticks=405 vb=405
+
+scene L2, 3 creatures, all kernels + guard band: per frame 106 triangles / 84 vertices submitted, 49.2 visible, 6046 visible pixels, declined 0.0; consecutive same pen 11.5, of them sharing an edge 7.2; under 4 px 0.1, under 16 px 3.5
+R kscenestat lod=2 fish=3 var=4 tris=106 verts=84 vis10=492 area=6046 declined10=0 samepen10=115 merge10=72 tiny4x10=1 tiny16x10=35
+   draw only (clear + creatures, no swap): 83 ticks/20 frames = 83.0 ms/frame
+R kscenedraw lod=2 fish=3 var=4 frames=20 ticks=83
+   live (draw + swap by MakeScreen+RethinkDisplay): 80 frames in 400 ticks = 10.00 fps, 5.00 vertical blanks per frame
+R kscenelive lod=2 fish=3 var=4 frames=80 ticks=400 vb=400
+
+scene L2, 5 creatures, C (M0 pipeline): per frame 152 triangles / 120 vertices submitted, 71.0 visible, 9008 visible pixels, declined 14.6; consecutive same pen 14.9, of them sharing an edge 8.7; under 4 px 0.6, under 16 px 5.1
+R kscenestat lod=2 fish=5 var=0 tris=152 verts=120 vis10=710 area=9008 declined10=146 samepen10=149 merge10=87 tiny4x10=6 tiny16x10=51
+   draw only (clear + creatures, no swap): 160 ticks/20 frames = 160.0 ms/frame
+R kscenedraw lod=2 fish=5 var=0 frames=20 ticks=160
+   live (draw + swap by MakeScreen+RethinkDisplay): 60 frames in 530 ticks = 5.66 fps, 8.83 vertical blanks per frame
+R kscenelive lod=2 fish=5 var=0 frames=60 ticks=530 vb=530
+
+scene L2, 5 creatures, all kernels + guard band: per frame 152 triangles / 120 vertices submitted, 70.9 visible, 9014 visible pixels, declined 0.0; consecutive same pen 14.9, of them sharing an edge 8.7; under 4 px 0.5, under 16 px 5.1
+R kscenestat lod=2 fish=5 var=4 tris=152 verts=120 vis10=709 area=9014 declined10=0 samepen10=149 merge10=87 tiny4x10=5 tiny16x10=51
+   draw only (clear + creatures, no swap): 119 ticks/20 frames = 119.0 ms/frame
+R kscenedraw lod=2 fish=5 var=4 frames=20 ticks=119
+   live (draw + swap by MakeScreen+RethinkDisplay): 60 frames in 439 ticks = 6.83 fps, 7.31 vertical blanks per frame
+R kscenelive lod=2 fish=5 var=4 frames=60 ticks=439 vb=439
+
+scene L1, 3 creatures, all kernels + guard band: per frame 210 triangles / 168 vertices submitted, 87.0 visible, 5816 visible pixels, declined 0.0; consecutive same pen 43.3, of them sharing an edge 30.9; under 4 px 2.6, under 16 px 10.6
+R kscenestat lod=1 fish=3 var=4 tris=210 verts=168 vis10=870 area=5816 declined10=0 samepen10=433 merge10=309 tiny4x10=26 tiny16x10=106
+   draw only (clear + creatures, no swap): 137 ticks/20 frames = 137.0 ms/frame
+R kscenedraw lod=1 fish=3 var=4 frames=20 ticks=137
+   live (draw + swap by MakeScreen+RethinkDisplay): 60 frames in 483 ticks = 6.21 fps, 8.05 vertical blanks per frame
+R kscenelive lod=1 fish=3 var=4 frames=60 ticks=483 vb=483
+
+KSCENE done

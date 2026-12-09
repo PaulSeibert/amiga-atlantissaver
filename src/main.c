@@ -549,6 +549,45 @@ static int do_flicker(void)
                 (long)nskip, (long)n);
         close_display();
     }
+    {   /* the saver as it runs: full screen, the scene simulated in real time (catch-up CATCHUP), swap every frame */
+        int sn;
+        for (sn = 3; sn <= 7; sn += 2) {
+            ULONG t0, t1, last;
+            long due = 0, ran = 0, drawn = 0;
+            int lo = 999, hi = 0;
+            demo = 0; scene_n = sn;
+            if (!open_display()) { pr("FAIL: cannot open the screen\n"); close_display(); break; }
+            swap_scroll = GfxBase->LibNode.lib_Version >= 39;
+            nstraddle = nskip = 0; nvb = 0; svp_lines = 100;
+            init_scene();
+            k_fill_target((UBYTE **)sbm[back].Planes);
+            t0 = last = now_ticks();
+            for (i = 0; i < n; i++) {
+                ULONG now = now_ticks();
+                int dt = (int)(now - last), k, dl;
+                if (dt < 0 || dt > 50) dt = 1;
+                last = now;
+                due += dt;
+                for (k = 0; k < dt && k < CATCHUP; k++) { sim_tick(&sim); ran++; }
+                draw_frame(&st, &lg[i]);
+                drawn += st.drawn;
+                dl = lg[i].b1 - lg[i].b0;
+                if (dl < 0) dl += 313;
+                if (dl < lo) lo = dl;
+                if (dl > hi) hi = dl;
+            }
+            t1 = now_ticks();
+            pr("live scene %ld (sim in real time, swap by %s): %ld frames in %ld ticks = %q fps; %ld sim ticks run of %ld due (%ld percent of real time); %ld polygons drawn per frame; swap call %ld..%ld lines; %s %ld/%ld\n",
+               (long)sn, swap_scroll ? "ScrollVPort" : "MakeScreen + RethinkDisplay", (long)n, (long)(t1 - t0), fps10((long)(t1 - t0), n),
+               ran, due, due ? ran * 100 / due : 0L, drawn / n, (long)lo, (long)hi,
+               swap_scroll ? "ScrollVPort calls into the next frame" : "RethinkDisplay spanned a vertical blank",
+               swap_scroll ? (long)nstraddle : (long)nskip, (long)n);
+            pr("R live scene=%ld scroll=%ld ticks=%ld frames=%ld sim=%ld due=%ld drawn=%ld straddle=%ld\n", (long)sn, (long)swap_scroll,
+               (long)(t1 - t0), (long)n, ran, due, drawn / n, (long)nstraddle);
+            close_display();
+        }
+        scene_n = 3; demo = 1;
+    }
     rc = 0;
 done:
     out_close();

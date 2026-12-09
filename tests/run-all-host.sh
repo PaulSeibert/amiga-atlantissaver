@@ -9,7 +9,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 TIMEOUT=${TEST_TIMEOUT:-300}
-ALL="mesh refmodel core model render report vamosreport fill"
+ALL="mesh refmodel core model render report vamosreport fill kasm"
 WANT=${*:-$ALL}
 declare -A CMD=(
   [mesh]="tests/run_mesh_test.sh"
@@ -20,6 +20,7 @@ declare -A CMD=(
   [report]="tests/run_report_test.sh"
   [vamosreport]="tests/run_vamos_report_test.sh"
   [fill]="spike/tests/run_tri_test.sh 3000 top"
+  [kasm]="tests/run_kasm_test.sh 1000 1000 300"
 )
 mkdir -p build
 fail=0; total0=$SECONDS
@@ -27,7 +28,7 @@ printf '%-10s %-8s %s\n' TEST RESULT SECONDS
 for t in $WANT; do
   c=${CMD[$t]:-}
   if [ -z "$c" ]; then printf '%-10s %-8s %s\n' "$t" UNKNOWN 0; fail=1; continue; fi
-  if { [ "$t" = fill ] || [ "$t" = vamosreport ]; } && [ "${SKIP_DOCKER:-0}" = 1 ]; then printf '%-10s %-8s %s\n' "$t" SKIP 0; continue; fi
+  if { [ "$t" = fill ] || [ "$t" = vamosreport ] || [ "$t" = kasm ]; } && [ "${SKIP_DOCKER:-0}" = 1 ]; then printf '%-10s %-8s %s\n' "$t" SKIP 0; continue; fi
   s0=$SECONDS
   set -- $c
   timeout "$TIMEOUT" bash "$@" > "build/test-$t.log" 2>&1

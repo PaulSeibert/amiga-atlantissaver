@@ -221,14 +221,22 @@ int disp_open(const UWORD *pal16, int gradient)
     ns.DefaultTitle = (UBYTE *)"Atlantissaver";
     if (!(scr = OpenScreen(&ns))) return 0;
     LoadRGB4(&scr->ViewPort, (UWORD *)pal16, 16);
-    if (gradient) {                                 /* SPEC 5.5: pen 0 changes per band through an OS UCopList */
+    if (gradient) {                                 /* SPEC 5.5: pen 0 changes per line through an OS UCopList */
+        static short wline[WATER_MAXCOP];
+        static UWORD wcol[WATER_MAXCOP];
+        int nw = render_water_copper(wline, wcol, WATER_MAXCOP);
         struct UCopList *ucl = (struct UCopList *)AllocMem(sizeof(struct UCopList), MEMF_PUBLIC | MEMF_CLEAR);
+        if (nw > WATER_MAXCOP) nw = WATER_MAXCOP;
+        if (nw > gradient) nw = gradient;          /* a shorter list (cost measurements) */
+        if (ucl && !UCopperListInit(ucl, nw * 2 + 2)) {   /* one buffer for the whole list (no CBump overflow) */
+            FreeMem(ucl, sizeof(struct UCopList));
+            ucl = NULL;
+        }
         if (ucl) {
             int b;
-            CINIT(ucl, NBANDS * 2 + 2);
-            for (b = 0; b < NBANDS; b++) {
-                CWAIT(ucl, b * (SH / NBANDS), 0);
-                CMOVE(ucl, custom.color[0], render_band(b));
+            for (b = 0; b < nw; b++) {             /* WAIT for the line, then pen 0 = that line's water */
+                CWAIT(ucl, wline[b], 0);
+                CMOVE(ucl, custom.color[0], wcol[b]);
             }
             CEND(ucl);
             Forbid();

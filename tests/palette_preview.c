@@ -1,4 +1,4 @@
-/* palette_preview.c - host pictures of the full-screen scene with the water gradient (the UCopList bands
+/* palette_preview.c - host pictures of the full-screen scene with the water gradient (the UCopList lines
  * that the host render test does not show), one per palette style: build/palette/style-N-*.ppm.
  *   gcc ... tests/palette_preview.c (see tests/run_palette_preview.sh). Dev tool: look at them. */
 #include <stdio.h>
@@ -39,7 +39,7 @@ static void shot(const char *name, int style)
             int p, v = 0;
             UWORD c;
             for (p = 0; p < 4; p++) v |= ((buf[p][y * BPR + (x >> 3)] >> (7 - (x & 7))) & 1) << p;
-            c = v ? pal[v] : render_band(y * NBANDS / H);
+            c = render_screen_rgb4(pal, v, y);       /* pen 0: the per-line water (the UCopList) */
             fputc(((c >> 8) & 15) * 17, f); fputc(((c >> 4) & 15) * 17, f); fputc((c & 15) * 17, f);
         }
     fclose(f);

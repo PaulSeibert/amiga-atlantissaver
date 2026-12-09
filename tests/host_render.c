@@ -63,9 +63,10 @@ static void dump(const char *dir, const char *name)
             int p, v = 0;
             for (p = 0; p < 4; p++)
                 v |= ((buf[p][y * BPR + (x >> 3)] >> (7 - (x & 7))) & 1) << p;
-            fputc(((pal[v] >> 8) & 15) * 17, f);
-            fputc(((pal[v] >> 4) & 15) * 17, f);
-            fputc((pal[v] & 15) * 17, f);
+            UWORD c = render_screen_rgb4(pal, v, y);          /* pen 0: the per-line water, as the copper shows it */
+            fputc(((c >> 8) & 15) * 17, f);
+            fputc(((c >> 4) & 15) * 17, f);
+            fputc((c & 15) * 17, f);
         }
     fclose(f);
 }
@@ -144,6 +145,133 @@ static void pose(Sim *s, int idx, long x, long y, long z, int psi_deg, int htail
     f->vtail = 0;
 }
 
+/* ---- the water gradient (SPEC 5.5, the original's do_gradient) ------------------------------------------------
+   Ideal: (0, .4, .7) at the top of the screen to (0, .025, .09) at the bottom, linear per line (centre of the line),
+   in 8-bit units. The error that the eye sees on a dithered ramp is the local average, so the main measure is the
+   colour averaged over a 4-line window (lines y-2 .. y+1, clipped) against the ideal averaged the same way, per
+   channel. "Before" is M3's ten flat bands (the formula of commit b05cf33, kept here for the comparison). */
+static void water_ideal(int y, double *g, double *b)
+{
+    double t = (y + 0.5) / WATER_LINES;
+    *g = 255.0 * (0.4 + (0.025 - 0.4) * t);
+    *b = 255.0 * (0.7 + (0.09 - 0.7) * t);
+}
+
+static UWORD water_m3(int y)                                /* M3: ten bands of 20 lines, colour of the band's top */
+{
+    int i = y * 10 / WATER_LINES, t = i * 256 / 9;
+    int g = (102 * (256 - t) + 6 * t) / 256, b = (179 * (256 - t) + 23 * t) / 256;
+    return (UWORD)((((g + 8) / 17) << 4) | ((b + 8) / 17));
+}
+
+static void water_err(UWORD (*fn)(int), double *rawmax, double *rawmean, double *avgmax, double *avgmean, int *changes)
+{
+    int y, k;
+    *rawmax = *rawmean = *avgmax = *avgmean = 0;
+    *changes = 0;
+    for (y = 0; y < WATER_LINES; y++) {
+        double gi, bi, e, sg = 0, sb = 0, ig = 0, ib = 0;
+        int lo = y - 2 < 0 ? 0 : y - 2, hi = y + 2 > WATER_LINES ? WATER_LINES : y + 2;
+        water_ideal(y, &gi, &bi);
+        e = fmax(fabs(((fn(y) >> 4) & 15) * 17 - gi), fabs((fn(y) & 15) * 17 - bi));
+        *rawmax = fmax(*rawmax, e);
+        *rawmean += e / WATER_LINES;
+        for (k = lo; k < hi; k++) {
+            double g, b;
+            water_ideal(k, &g, &b);
+            sg += ((fn(k) >> 4) & 15) * 17; sb += (fn(k) & 15) * 17; ig += g; ib += b;
+        }
+        e = fmax(fabs(sg - ig), fabs(sb - ib)) / (hi - lo);
+        *avgmax = fmax(*avgmax, e);
+        *avgmean += e / WATER_LINES;
+        if (y && fn(y) != fn(y - 1)) (*changes)++;
+    }
+}
+
+static void check_water_style(int st, int maxcop, double lmax, double lmean, const UWORD *pal);
+
+static void check_water(void)
+{
+    UWORD pal[16];
+    double rmax, rmean, amax, amean;
+    int y, k, ch;
+    render_palette(pal);
+    water_err(water_m3, &rmax, &rmean, &amax, &amean, &ch);
+    printf("water before (M3 10 bands): per line max %.1f mean %.1f; 4-line average max %.1f mean %.1f (8-bit units); %d copper changes\n",
+           rmax, rmean, amax, amean, ch);
+    for (k = 0; k < 4; k++) {                               /* every style; 2 and 3 are checked below */
+        int st = k;
+        double luma = 0;
+        render_water_style = st;
+        if (st == 0)
+            for (y = 0; y < WATER_LINES; y++)
+                CHECK(render_water(y) == water_m3(y), "water style 0 line %d %03x, M3 %03x", y, render_water(y), water_m3(y));
+        water_err(render_water, &rmax, &rmean, &amax, &amean, &ch);
+        for (y = 1; y < WATER_LINES; y++)                   /* luma step between neighbouring lines (Rec. 601) */
+            luma += fabs(0.587 * 17 * (((render_water(y) >> 4) & 15) - ((render_water(y - 1) >> 4) & 15)) +
+                         0.114 * 17 * ((render_water(y) & 15) - (render_water(y - 1) & 15))) / (WATER_LINES - 1);
+        printf("water style %d: per line max %.1f mean %.1f; 4-line average max %.1f mean %.1f (8-bit units); line-to-line luma step mean %.2f; %d copper changes\n",
+               st, rmax, rmean, amax, amean, luma, ch);
+    }
+    check_water_style(2, WATER_MAXCOP, 8.0, 3.0, pal);       /* V39+ (ScrollVPort): the full per-line dither */
+    check_water_style(3, WATER_MAX13, 11.0, 5.5, pal);       /* below V39 (RethinkDisplay): 9 changes, as M3 */
+    render_water_style = 2;
+}
+
+static void check_water_style(int st, int maxcop, double lmax, double lmean, const UWORD *pal)
+{
+    static short line[WATER_LINES];
+    static UWORD col[WATER_LINES];
+    UWORD c;
+    double rmax, rmean, amax, amean;
+    int y, n, k, ch;
+    render_water_style = st;
+    water_err(render_water, &rmax, &rmean, &amax, &amean, &ch);
+    /* every line is close to the ideal (no red; within 1.1 DAC steps per channel: the path points lie up to half a
+       step off the ideal line, the dither picks the one on either side) */
+    for (y = 0; y < WATER_LINES; y++) {
+        double gi, bi;
+        UWORD w = render_water(y);
+        water_ideal(y, &gi, &bi);
+        CHECK((w >> 8) == 0, "water line %d %03x has red", y, w);
+        CHECK(fabs(((w >> 4) & 15) * 17 - gi) < 18.7 && fabs((w & 15) * 17 - bi) < 18.7,
+              "water line %d %03x is not next to the ideal (%.1f, %.1f)", y, w, gi, bi);
+    }
+    CHECK(amax <= lmax && amean <= lmean, "water style %d 4-line average error max %.1f mean %.1f, want <= %.1f / %.1f", st,
+          amax, amean, lmax, lmean);
+    /* neighbouring lines differ by one DAC step at most, and never in green alone (a cyan line) */
+    for (y = 1; y < WATER_LINES; y++) {
+        int dg = ((render_water(y) >> 4) & 15) - ((render_water(y - 1) >> 4) & 15);
+        int db = (render_water(y) & 15) - (render_water(y - 1) & 15);
+        CHECK(abs(dg) <= 1 && abs(db) <= 1 && !(dg && !db), "water lines %d -> %d: %03x -> %03x", y - 1, y,
+              render_water(y - 1), render_water(y));
+    }
+    /* lighter at the top, darker at the bottom: the average over each aligned 4-line block never gets lighter */
+    for (y = 4; y + 4 <= WATER_LINES; y += 4) {
+        int g0 = 0, b0 = 0, g1 = 0, b1 = 0;
+        for (k = 0; k < 4; k++) {
+            g0 += (render_water(y - 4 + k) >> 4) & 15; b0 += render_water(y - 4 + k) & 15;
+            g1 += (render_water(y + k) >> 4) & 15; b1 += render_water(y + k) & 15;
+        }
+        CHECK(g1 <= g0 && b1 <= b0, "water block at line %d lighter than the one above", y);
+    }
+    CHECK(render_water(0) == 0x06A || render_water(0) == 0x06B, "water top %03x, want the surface colour 06a/06b",
+          render_water(0));
+    CHECK(render_water(WATER_LINES - 1) == 0x001, "water bottom %03x, want 001 (it fills the border below the screen)",
+          render_water(WATER_LINES - 1));
+    /* the copper list (common.c builds the UCopList from render_water_copper) shows exactly render_water per line */
+    n = render_water_copper(line, col, WATER_LINES);
+    CHECK(n <= maxcop, "water style %d needs %d copper changes, bound %d", st, n, maxcop);
+    CHECK(n == ch, "render_water_copper gives %d changes, render_water has %d", n, ch);
+    c = pal[0];
+    for (y = 0, k = 0; y < WATER_LINES; y++) {
+        if (k < n && line[k] == y) c = col[k++];
+        CHECK(c == render_water(y), "copper replay line %d %03x, render_water %03x", y, c, render_water(y));
+        CHECK(render_screen_rgb4(pal, 0, y) == c, "host preview line %d %03x, copper %03x", y, render_screen_rgb4(pal, 0, y), c);
+    }
+    printf("water style %d copper list: %d WAIT + MOVE pairs + CEND = %d instructions\n", st, n, 2 * n + 1);
+}
+
 int main(int argc, char **argv)
 {
     static Sim s;
@@ -192,19 +320,7 @@ int main(int argc, char **argv)
     CHECK(cull_total > 500, "cull check saw only %ld polygons", cull_total);
     CHECK(cull_wrong * 200 <= cull_total, "cull disagrees with the normals for %ld of %ld polygons", cull_wrong, cull_total);
     CHECK(light_wrong == 0, "%ld polygons whose light term is not the camera-space normal y", light_wrong);
-    {   /* the water gradient (SPEC 5.5, the original's do_gradient): band 0 at the top of the screen is the surface
-           colour (0, .4, .7), the last band the bottom (0, .025, .09), lighter to darker in between; pen 0 (shown
-           above the first copper MOVE) is band 0 */
-        UWORD pal[16];
-        int i;
-        render_palette(pal);
-        CHECK(render_band(0) == 0x06B, "band 0 (top) %03x, want the surface colour 06b", render_band(0));
-        CHECK(render_band(NBANDS - 1) == 0x001, "band %d (bottom) %03x, want 001", NBANDS - 1, render_band(NBANDS - 1));
-        for (i = 1; i < NBANDS; i++)
-            CHECK((render_band(i) & 0xFF) <= (render_band(i - 1) & 0xFF), "band %d %03x lighter than band %d %03x", i,
-                  render_band(i), i - 1, render_band(i - 1));
-        CHECK(pal[0] == render_band(0), "pen 0 %03x, want band 0 %03x", pal[0], render_band(0));
-    }
+    check_water();
     CHECK(render_shade_pen(-16384, 0) == PEN_NEAR && render_shade_pen(0, 0) == PEN_NEAR &&
           render_shade_pen(16384, 0) == PEN_NEAR + 7 && render_shade_pen(8192, 0) > PEN_NEAR + 2 &&
           render_shade_pen(16384, 1) == PEN_FAR + 5, "pen ladder");

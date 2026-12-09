@@ -1,0 +1,49 @@
+atlantissaver BENCH, Kickstart k31, 40 frames per timing, 3 creatures (shark, dolphin, mother whale) in view, kernels 68000
+sim: 500 ticks of all 7 creatures: 360 ticks = 14400.0 us per tick
+R simtick scene=7 us=14400
+   scene 3: 500 ticks in 100 ticks = 4000.0 us per tick
+R simtick scene=3 us=4000
+   scene 5: 500 ticks in 262 ticks = 10480.0 us per tick
+R simtick scene=5 us=10480
+   atan2_a 450.0 us, hyp_l 550.0 us, sin30+cos30 200.0 us per call pair (checksum -324070867)
+L2 blitter: 40 frames in 209 ticks = 9.6 fps; 3 creatures, 109 polygons, 53 filled, 72 vertices per frame
+   ticks per 20 frames: 104
+R render case=0 lod=2 asm=1 ticks=209 frames=40 drawn=53
+   time split per frame (us): transform + deform 31500, clear 10000, cull + shade + sort 31000, fill 32000
+L2 CPU fill: 40 frames in 340 ticks = 5.9 fps; 3 creatures, 109 polygons, 53 filled, 72 vertices per frame
+   ticks per 20 frames: 170
+R render case=1 lod=2 asm=1 ticks=340 frames=40 drawn=53
+L1 blitter: 40 frames in 359 ticks = 5.6 fps; 3 creatures, 221 polygons, 107 filled, 133 vertices per frame
+   ticks per 20 frames: 179
+R render case=2 lod=1 asm=1 ticks=359 frames=40 drawn=107
+L0 blitter: 40 frames in 697 ticks = 2.9 fps; 3 creatures, 439 polygons, 205 filled, 315 vertices per frame
+   ticks per 20 frames: 348
+R render case=3 lod=0 asm=1 ticks=697 frames=40 drawn=205
+L3 blitter: 40 frames in 120 ticks = 16.7 fps; 3 creatures, 42 polygons, 21 filled, 41 vertices per frame
+   ticks per 20 frames: 60
+R render case=4 lod=3 asm=1 ticks=120 frames=40 drawn=21
+auto blitter: 40 frames in 209 ticks = 9.6 fps; 3 creatures, 109 polygons, 53 filled, 72 vertices per frame
+   ticks per 20 frames: 104
+R render case=5 lod=-1 asm=1 ticks=209 frames=40 drawn=53
+L2 blitter, C kernels (NOKERNEL): 40 frames in 242 ticks = 8.3 fps; 3 creatures, 109 polygons, 53 filled, 72 vertices per frame
+   ticks per 20 frames: 121
+R render case=6 lod=2 asm=0 ticks=242 frames=40 drawn=53
+kernel counters: blitter polygons 4384, CPU polygons 2140
+real loop, scene 3, seed 1, kernels 68000: 250 frames in 995 ticks = 12.6 fps (slowest 50 frames 11.2 fps); 991 sim ticks run of 991 due (100 percent of real time); 30 polygons drawn per frame
+R realloop scene=3 posed=0 asm=1 ticks=995 frames=250 slow50=224 sim=991 due=991 drawn=30
+real loop, scene 3, seed 1, kernels C: 250 frames in 1136 ticks = 11.0 fps (slowest 50 frames 10.1 fps); 1129 sim ticks run of 1129 due (100 percent of real time); 30 polygons drawn per frame
+R realloop scene=3 posed=0 asm=0 ticks=1136 frames=250 slow50=247 sim=1129 due=1129 drawn=30
+real loop, scene 3, seed 2, kernels 68000: 250 frames in 896 ticks = 14.0 fps (slowest 50 frames 11.6 fps); 894 sim ticks run of 894 due (100 percent of real time); 26 polygons drawn per frame
+R realloop scene=3 posed=0 asm=1 ticks=896 frames=250 slow50=215 sim=894 due=894 drawn=26
+real loop, scene 5, seed 1, kernels 68000: 60 frames in 471 ticks = 6.4 fps (slowest 50 frames 6.5 fps); 421 sim ticks run of 462 due (91 percent of real time); 40 polygons drawn per frame
+R realloop scene=5 posed=0 asm=1 ticks=471 frames=60 slow50=382 sim=421 due=462 drawn=40
+real loop, scene 5, seed 1, kernels C: 60 frames in 520 ticks = 5.8 fps (slowest 50 frames 5.9 fps); 440 sim ticks run of 510 due (86 percent of real time); 40 polygons drawn per frame
+R realloop scene=5 posed=0 asm=0 ticks=520 frames=60 slow50=422 sim=440 due=510 drawn=40
+real loop, scene 7, seed 1, kernels 68000: 60 frames in 729 ticks = 4.1 fps (slowest 50 frames 4.2 fps); 472 sim ticks run of 716 due (65 percent of real time); 67 polygons drawn per frame
+R realloop scene=7 posed=0 asm=1 ticks=729 frames=60 slow50=600 sim=472 due=716 drawn=67
+real loop, scene 7, seed 1, kernels C: 60 frames in 787 ticks = 3.8 fps (slowest 50 frames 3.9 fps); 472 sim ticks run of 773 due (61 percent of real time); 67 polygons drawn per frame
+R realloop scene=7 posed=0 asm=0 ticks=787 frames=60 slow50=648 sim=472 due=773 drawn=67
+real loop, scene 3 posed (all three in view), seed 1, kernels 68000: 250 frames in 1628 ticks = 7.7 fps (slowest 50 frames 7.6 fps); 1622 sim ticks run of 1622 due (100 percent of real time); 53 polygons drawn per frame
+R realloop scene=3 posed=1 asm=1 ticks=1628 frames=250 slow50=330 sim=1622 due=1622 drawn=53
+real loop, scene 3 posed (all three in view), seed 1, kernels C: 250 frames in 1889 ticks = 6.6 fps (slowest 50 frames 6.5 fps); 1881 sim ticks run of 1881 due (100 percent of real time); 53 polygons drawn per frame
+R realloop scene=3 posed=1 asm=0 ticks=1889 frames=250 slow50=384 sim=1881 due=1881 drawn=53

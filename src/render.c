@@ -191,13 +191,91 @@ static UWORD rgb4(int r, int g, int b)                      /* components 0..255
     return (UWORD)((((r + 8) / 17) << 8) | (((g + 8) / 17) << 4) | ((b + 8) / 17));
 }
 
-UWORD render_band(int i)
+/* The water: the original's do_gradient, a GL quad from (0, .4, .7) at the top of the screen to (0, .025, .09) at
+ * the bottom, colours interpolated per line. A 4-bit DAC has only 6 green and 10 blue steps over that range, so the
+ * colour of each line is dithered between two neighbours with a static 4-line ordered pattern (Bayer thresholds
+ * 1/8, 5/8, 3/8, 7/8 of the way; nothing moves from frame to frame). SPEC 5.5, M4. Styles (render_water_style):
+ *   2 (V39+) the neighbours lie on a path of DAC colours along the ideal line that steps green and blue together
+ *     or blue alone (never green alone: a green-only step is a cyan line that stands out), so the hue holds and a
+ *     line differs from the next by one DAC step at most;
+ *   3 the same path with at most 9 changes, undithered (below graphics V39, see water9);
+ *   1 green and blue dithered each on its own (closest average to the ideal, but cyan lines where green steps);
+ *   0 M3's ten flat bands of 20 lines (for comparison). */
+static const short water_th[4] = {125, 625, 375, 875};      /* per mille of a DAC step */
+
+/* style 2: the path (green, blue) and where each point projects onto the ideal line, in 1/6400 of the screen
+   height (u * 16 with u = 2 y + 1): ((g - 6) * -5.625 + (b - 10.5) * -9.15) / (5.625^2 + 9.15^2) * 6400, the path
+   chosen greedily as the next point closest to the ideal line (tests/host_render.c checks the result line by line) */
+#define WATER_NPATH 10
+static const UBYTE water_path[WATER_NPATH][2] = {{6, 10}, {5, 9}, {4, 8}, {4, 7}, {3, 6}, {3, 5}, {2, 4}, {1, 3}, {1, 2}, {0, 1}};
+static const short water_pos[WATER_NPATH] = {254, 1073, 1893, 2401, 3220, 3728, 4548, 5367, 5875, 6695};
+
+/* style 3: the same path with at most 9 colour changes, as many as M3's bands. Below graphics V39 the swap is
+   MakeScreen + RethinkDisplay, which merges the user copper list into the hardware list every frame: M4 measured
+   on KS1.3 live D1 8.6 fps with 9 pairs, 8.3 with 25 and 7.0 with 97, so more changes cost frame rate there.
+   Chosen by a dynamic program over the 200 lines (path index moves by at most one per line) minimising the 3-line
+   average's error to the ideal: ten bands of the hue-keeping path, each centred on its own colour (M3 showed each
+   band's top colour, which left blue jumps of two DAC steps). Entries: first line of a run, path index. */
+#define WATER_N9 9
+static const UBYTE water9[WATER_N9][2] = {{20, 1}, {47, 2}, {66, 3}, {88, 4}, {109, 5}, {129, 6}, {156, 7}, {175, 8}, {196, 9}};
+
+int render_water_style = 2;
+
+UWORD render_water(int y)
 {
-    /* the original's gradient: top of the screen (0, .4, .7) to the bottom (0, .025, .09); band 0 at the top */
-    int t = i * 256 / (NBANDS - 1);                         /* 0 at the surface .. 256 at the bottom */
-    int g = (102 * (256 - t) + 6 * t) / 256;
-    int b = (179 * (256 - t) + 23 * t) / 256;
-    return rgb4(0, g, b);
+    LONG u;
+    int th, k, a;
+    if (y < 0) y = 0;
+    if (y >= WATER_LINES) y = WATER_LINES - 1;
+    u = 2 * (LONG)y + 1;                                    /* t = u / 400: the centre of line y */
+    th = water_th[y & 3];
+#if defined(ATL_MEASURE) || defined(HOSTBUILD)                 /* the comparison styles: tests and the measurement build */
+    if (render_water_style == 0) {                          /* M3: band i shows the colour at t = i / 9 */
+        int t = (y * 10 / WATER_LINES) * 256 / 9;
+        return rgb4(0, (102 * (256 - t) + 6 * t) / 256, (179 * (256 - t) + 23 * t) / 256);
+    }
+    if (render_water_style == 1) {
+        LONG g = 6000L - (5625L * u) / 400;                     /* ideal green in 1/1000 DAC steps: 15 * (.4 - .375 t) */
+        LONG b = 10500L - (9150L * u) / 400;                    /* ideal blue: 15 * (.7 - .61 t) */
+        int g4 = (int)(g / 1000) + ((int)(g % 1000) > th);
+        int b4 = (int)(b / 1000) + ((int)(b % 1000) > th);
+        return (UWORD)((g4 << 4) | b4);
+    }
+#endif
+    if (render_water_style == 3) {                          /* the 9-change table (below V39 with RethinkDisplay) */
+        for (k = 0, a = 0; a < WATER_N9 && water9[a][0] <= y; a++)
+            k = water9[a][1];
+        return (UWORD)((water_path[k][0] << 4) | water_path[k][1]);
+    }
+    a = (int)u * 16;
+    if (y == WATER_LINES - 1) k = WATER_NPATH - 1;         /* the last line's colour also fills the PAL border below
+                                                               the screen: the darkest water, not the 4-line pattern */
+    else if (a <= water_pos[0]) k = 0;
+    else {
+        for (k = 0; k < WATER_NPATH - 2 && water_pos[k + 1] <= a; k++)
+            ;
+        if ((LONG)(a - water_pos[k]) * 1000 > (LONG)th * (water_pos[k + 1] - water_pos[k]))
+            k++;
+    }
+    return (UWORD)((water_path[k][0] << 4) | water_path[k][1]);
+}
+
+int render_water_copper(short *line, UWORD *col, int max)
+{
+    int y, n = 0;
+    UWORD c = render_water(0);                              /* pen 0 itself: shown down to the first MOVE */
+    for (y = 1; y < WATER_LINES; y++)
+        if (render_water(y) != c) {
+            c = render_water(y);
+            if (n < max) { line[n] = (short)y; col[n] = c; }
+            n++;
+        }
+    return n;
+}
+
+UWORD render_screen_rgb4(const UWORD *pal, int pen, int y)
+{
+    return pen ? pal[pen] : render_water(y);
 }
 
 int render_palette_style = 1;
@@ -205,9 +283,11 @@ int render_palette_style = 1;
 void render_palette(UWORD *p)
 {
     int k, floor256 = render_palette_style ? 128 : 77;      /* lowest intensity: 0.5 (style 1, 2), 0.3 (style 0, M2) */
-    UWORD w = render_band(NBANDS / 2);                      /* the far pens fade toward the middle water */
+    /* the far pens fade toward the middle water: band 5 of M3's ten bands, (0, 48, 92) -> 035, kept so that the
+       creature pens are the same as before the per-line gradient */
+    UWORD w = rgb4(0, 48, 92);
     int wr = (w >> 8) * 17, wg = ((w >> 4) & 15) * 17, wb = (w & 15) * 17;
-    p[0] = render_band(0);                                  /* shown above the first copper MOVE: the top band */
+    p[0] = render_water(0);                                 /* shown above the first copper MOVE: the top line */
     for (k = 0; k < 8; k++) {                               /* intensity floor .. 1.0: the original's ambient 0.1 would be
                                                                as dark as the water on a 4-bit palette */
         int i256 = floor256 + ((256 - floor256) * k) / 7;

@@ -39,7 +39,8 @@ extern int svp_lines, nstraddle, nskip;
 extern long nvb;
 typedef struct { short b0, b1, b2; } SwapLog;
 int disp_open(const UWORD *pal16, int gradient);   /* shows sbm[0], back = 1; swap_scroll by graphics version;
-                                                      gradient: the water bands (UCopList) on pen 0 */
+                                                      gradient: at most this many copper changes of pen 0 for
+                                                      the water (UCopList, render_water_copper); 0 = flat */
 void disp_close(void);
 void disp_swap(SwapLog *lg);            /* show sbm[back] (waits for the frame), then back ^= 1 */
 

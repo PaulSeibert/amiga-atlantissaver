@@ -1,0 +1,18 @@
+double-buffered, MakeScreen + RethinkDisplay: 150 frames in 1204 ticks = 6.2 fps (blitter filler on), screen top at raster line 44
+  swap call (start -> done) takes 0/75/312 raster lines min/avg/max, starts at lines 297..10
+  vertical blanks per swap 2.78; RethinkDisplay spanned a vertical blank (no extra WaitTOF): 150/150 -> FLICKER clean (new copper list takes effect at a frame start)
+ScrollVPort needs graphics V39: skipped on this Kickstart
+live scene 3 (sim in real time, swap by MakeScreen + RethinkDisplay): 150 frames in 1077 ticks = 7.0 fps; 1067 sim ticks run of 1070 due (99 percent of real time); 30 polygons drawn per frame; swap call 0..309 lines; RethinkDisplay spanned a vertical blank 150/150
+R live scene=3 water=2 scroll=0 ticks=1077 frames=150 sim=1067 due=1070 drawn=30 straddle=0
+live scene 5 (sim in real time, swap by MakeScreen + RethinkDisplay): 150 frames in 1695 ticks = 4.4 fps; 1192 sim ticks run of 1684 due (70 percent of real time); 43 polygons drawn per frame; swap call 0..312 lines; RethinkDisplay spanned a vertical blank 150/150
+R live scene=5 water=2 scroll=0 ticks=1695 frames=150 sim=1192 due=1684 drawn=43 straddle=0
+live scene 7 (sim in real time, swap by MakeScreen + RethinkDisplay): 150 frames in 2298 ticks = 3.3 fps; 1192 sim ticks run of 2284 due (52 percent of real time); 72 polygons drawn per frame; swap call 3..307 lines; RethinkDisplay spanned a vertical blank 150/150
+R live scene=7 water=2 scroll=0 ticks=2298 frames=150 sim=1192 due=2284 drawn=72 straddle=0
+live scene 3, water M3 bands (sim in real time, swap by MakeScreen + RethinkDisplay): 150 frames in 873 ticks = 8.6 fps; 868 sim ticks run of 868 due (100 percent of real time); 30 polygons drawn per frame; swap call 0..312 lines; RethinkDisplay spanned a vertical blank 150/150
+R live scene=3 water=0 scroll=0 ticks=873 frames=150 sim=868 due=868 drawn=30 straddle=0
+water gradient (UCopList, style 2): screen open takes 105832 bytes (101416 chip); 200 x MakeScreen + RethinkDisplay in 413 ticks = 41300 us each, 413 vertical blanks
+R rethink variant=0 ticks=413 calls=200 bytes=105832 chip=101416
+water M3 bands (UCopList, style 0): screen open takes 104048 bytes (100704 chip); 200 x MakeScreen + RethinkDisplay in 200 ticks = 20000 us each, 200 vertical blanks
+R rethink variant=1 ticks=200 calls=200 bytes=104048 chip=100704
+water flat pen 0: screen open takes 103792 bytes (100624 chip); 200 x MakeScreen + RethinkDisplay in 200 ticks = 20000 us each, 200 vertical blanks
+R rethink variant=2 ticks=200 calls=200 bytes=103792 chip=100624

@@ -2,10 +2,13 @@
  * the Amiga: Intuition window, F for a full-screen 320x200x4 double-buffered screen with an OS
  * UCopList water gradient, blitter fill. V33 APIs only, 68000, no FPU (SPEC 3, 5).
  *
- *   atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n]    the scene
+ *   atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n] [WATER 2|3]    the scene
  *                             SCENE 3 (default, D1): one shark (the original's -num_sharks 1), the dolphin
  *                             and the mother whale; 5: three sharks too; 7: four sharks and the baby.
  *                             NOKERNEL: the C reference kernels instead of the 68000 ones
+ *                             WATER: the full-screen water gradient (render.c): 2 dithered per line along a
+ *                             hue-keeping path (97 copper changes; default with ScrollVPort, V39+), 3 the same
+ *                             path with 9 changes (default below V39: RethinkDisplay merges the list per frame)
  *   atlantissaver REPORT      deterministic self-test text (report.c), Work:atl-report-KK.txt
  *   atlantissaver BENCH       renderer timing, Work:atl-bench-KK.txt
  *   atlantissaver FLICKER     swap timing in full screen, Work:atl-flicker-KK.txt
@@ -36,6 +39,8 @@ extern struct ExecBase *SysBase;
 static const char version[] __attribute__((used)) = "$VER: atlantissaver 0.2 (9.12.2026) M2";
 
 static int fullscreen, noblit, seed = 1, lodarg = -1, paused, demo, scene_n = 3;
+static int water_arg = -1;             /* WATER n, -1: by the swap method (2 with ScrollVPort, 3 without) */
+static int water = WATER_MAXCOP;        /* full screen: copper changes for the water gradient (UCopList); 0 = flat pen 0 */
 #define CATCHUP 8                      /* sim ticks per frame at most: 100 percent real time down to 6.25 fps */
 static Sim sim;
 static RenderCfg cfg;
@@ -180,7 +185,8 @@ static int open_display(void)
         struct Screen *s;
         int wh;
         cfg.focal = 275; cfg.cx = 160; cfg.cy = 100; cfg.xshift = 0;
-        if (!disp_open(pal, 1)) return 0;
+        render_water_style = water_arg >= 0 ? water_arg : GfxBase->LibNode.lib_Version >= 39 ? 2 : 3;
+        if (!disp_open(pal, water)) return 0;          /* water: copper changes allowed */
         s = scr;
         wh = SH - (s->BarHeight + 1);
         (void)wh;
@@ -503,6 +509,13 @@ static int do_bench(void)
 }
 
 /* ---------------------------------------------------------------- FLICKER */
+#ifdef ATL_MEASURE
+#define NLIVE 4                /* + D1 as M3 ran it (ten bands) */
+#define NSHOTS 8               /* + the poses with water styles 0 and 2, the 2nd frame after opening */
+#else
+#define NLIVE 3
+#define NSHOTS 5
+#endif
 static int do_flicker(void)
 {
     static SwapLog lg[160];
@@ -550,14 +563,17 @@ static int do_flicker(void)
         close_display();
     }
     {   /* the saver as it runs: full screen, the scene simulated in real time (catch-up CATCHUP), swap every frame */
-        int sn;
-        for (sn = 3; sn <= 7; sn += 2) {
+        int sn, pass;
+        for (pass = 0; pass < NLIVE; pass++) {                        /* scenes 3, 5, 7; then 3 as M3 ran it (ten bands,
+                                                                     and MakeScreen + RethinkDisplay below V39); then 3
+                                                                     with the gradient and MakeScreen + RethinkDisplay */
             ULONG t0, t1, last;
             long due = 0, ran = 0, drawn = 0;
             int lo = 999, hi = 0;
+            sn = pass < 3 ? 3 + 2 * pass : 3;
+            water_arg = pass == 3 ? 0 : -1;
             demo = 0; scene_n = sn;
             if (!open_display()) { pr("FAIL: cannot open the screen\n"); close_display(); break; }
-            swap_scroll = GfxBase->LibNode.lib_Version >= 39;
             nstraddle = nskip = 0; nvb = 0; svp_lines = 100;
             init_scene();
             k_fill_target((UBYTE **)sbm[back].Planes);
@@ -577,17 +593,67 @@ static int do_flicker(void)
                 if (dl > hi) hi = dl;
             }
             t1 = now_ticks();
-            pr("live scene %ld (sim in real time, swap by %s): %ld frames in %ld ticks = %q fps; %ld sim ticks run of %ld due (%ld percent of real time); %ld polygons drawn per frame; swap call %ld..%ld lines; %s %ld/%ld\n",
-               (long)sn, swap_scroll ? "ScrollVPort" : "MakeScreen + RethinkDisplay", (long)n, (long)(t1 - t0), fps10((long)(t1 - t0), n),
+            pr("live scene %ld%s (sim in real time, swap by %s): %ld frames in %ld ticks = %q fps; %ld sim ticks run of %ld due (%ld percent of real time); %ld polygons drawn per frame; swap call %ld..%ld lines; %s %ld/%ld\n",
+               (long)sn, pass == 3 ? ", as M3" : "", swap_scroll ? "ScrollVPort" : "MakeScreen + RethinkDisplay", (long)n, (long)(t1 - t0), fps10((long)(t1 - t0), n),
                ran, due, due ? ran * 100 / due : 0L, drawn / n, (long)lo, (long)hi,
                swap_scroll ? "ScrollVPort calls into the next frame" : "RethinkDisplay spanned a vertical blank",
                swap_scroll ? (long)nstraddle : (long)nskip, (long)n);
-            pr("R live scene=%ld scroll=%ld ticks=%ld frames=%ld sim=%ld due=%ld drawn=%ld straddle=%ld\n", (long)sn, (long)swap_scroll,
+            pr("R live scene=%ld water=%ld scroll=%ld ticks=%ld frames=%ld sim=%ld due=%ld drawn=%ld straddle=%ld\n", (long)sn, (long)render_water_style, (long)swap_scroll,
                (long)(t1 - t0), (long)n, ran, due, drawn / n, (long)nstraddle);
             close_display();
         }
         scene_n = 3; demo = 1;
+        water_arg = -1;
     }
+#ifdef ATL_MEASURE   /* measurement build (tests/emu/run.sh, ATL_MEASURE=1 ./build.sh): not in the release binary */
+    {   /* what the per-line water costs a MakeScreen + RethinkDisplay swap (the KS1.3 path: MrgCop merges the UCopList
+           every time), and the memory it takes: the same screen with the gradient and with a flat pen 0 */
+        int w;
+        static const short lim[8] = {WATER_MAXCOP, 75, 50, 35, 25, 10, WATER_MAXCOP, 0};   /* copper pairs allowed */
+        for (w = 0; w < 8; w++) {
+            ULONG c0 = avail_chip(), a0 = avail_all(), t0, t1;
+            long chip, any, lines = 0;
+            water = lim[w];
+            water_arg = w == 6 ? 0 : 2;
+            if (!open_display()) { pr("FAIL: cannot open the screen\n"); close_display(); break; }
+            chip = (long)(c0 - avail_chip()); any = (long)(a0 - avail_all());
+            WaitTOF();
+            t0 = now_ticks();
+            for (i = 0; i < 100; i++) {                           /* raster lines from the call to its return */
+                ULONG v0 = vbcount;
+                int b0 = beam(), b1;
+                MakeScreen(scr); RethinkDisplay();
+                b1 = beam();
+                lines += (long)(vbcount - v0) * 313 + b1 - b0;
+            }
+            t1 = now_ticks();
+            pr("water %s, %ld copper pairs allowed: screen open takes %ld bytes (%ld chip); MakeScreen + RethinkDisplay %ld raster lines each (%ld ticks for 100)\n",
+               w == 6 ? "M3 bands" : w == 7 ? "flat" : "style 2", (long)lim[w], any, chip, lines / 100, (long)(t1 - t0));
+            pr("R rethink style=%ld limit=%ld lines=%ld ticks=%ld calls=100 bytes=%ld chip=%ld\n", (long)render_water_style,
+               (long)lim[w], lines / 100, (long)(t1 - t0), any, chip);
+            close_display();
+        }
+        water = WATER_MAXCOP;
+        water_arg = -1;
+    }
+    {   /* open, draw, close three times (as F and quit-restart do): memory back? */
+        int r, f;
+        RenderStats st;
+        for (r = 0; r < 1; r++) {
+            ULONG m0 = avail_all(), c0 = avail_chip();
+            int k;
+            for (k = 0; k < 3; k++) {
+                if (!open_display()) { pr("FAIL: cannot open the screen\n"); close_display(); break; }
+                k_fill_target((UBYTE **)sbm[back].Planes);
+                for (f = 0; f < 5; f++) { pose_step(&sim, f); draw_frame(&st, NULL); }
+                close_display();
+            }
+            pr("open + 5 frames + close x3 (%s): memory %ld bytes, chip %ld bytes not returned\n",
+               "default swap", (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
+            pr("R memtrip scroll=%ld any=%ld chip=%ld\n", (long)r, (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
+        }
+    }
+#endif
     rc = 0;
 done:
     out_close();
@@ -600,23 +666,27 @@ static int do_shots(void)
     RenderStats st;
     int i, m;
     demo = 1;
-    for (m = 0; m < 5; m++) {                                     /* window, full screen poses, simulation, then the */
-        fullscreen = (m != 0);                                    /* poses with palette styles 0 (M2) and 2 */
-        render_palette_style = m == 3 ? 0 : m == 4 ? 2 : 1;
+    for (m = 0; m < NSHOTS; m++) {                                     /* window, full screen poses, simulation, then the */
+        fullscreen = (m != 0);                                    /* poses with palette styles 0 (M2) and 2, and with */
+        render_palette_style = m == 3 ? 0 : m == 4 ? 2 : 1;       /* water styles 0 (M3 bands) and 1 */
+        water_arg = m == 5 ? 0 : m == 6 ? 2 : -1;
         init_scene();
         if (m == 2) { demo = 0; scene_sim(&sim, scene_n, (ULONG)seed); }
         if (!open_display()) { close_display(); continue; }
         if (fullscreen) k_fill_target((UBYTE **)sbm[back].Planes);
-        for (i = 0; i < 30; i++) {
+        for (i = 0; i < (m == 7 ? 2 : 30); i++) {
             if (demo) pose_step(&sim, i);
             else { int k; for (k = 0; k < 3; k++) sim_tick(&sim); }
             draw_frame(&st, NULL);
         }
-        shot(m == 0 ? "window" : m == 1 ? "full-poses" : m == 2 ? "full-sim" : m == 3 ? "full-poses-style0" : "full-poses-style2");
+        shot(m == 0 ? "window" : m == 1 ? "full-poses" : m == 2 ? "full-sim" : m == 3 ? "full-poses-style0" :
+             m == 4 ? "full-poses-style2" : m == 5 ? "full-poses-water0" : m == 6 ? "full-poses-water2" :
+             "full-first");
         close_display();
         demo = 1;
     }
     render_palette_style = 1;
+    water_arg = -1;
     return 0;
 }
 
@@ -669,10 +739,13 @@ int main(int argc, char **argv)
         else if (arg_is(a, "DEMO")) demo = 1;
         else if (arg_is(a, "SEED") && i + 1 < argc) seed = (int)arg_num(argv[++i]);
         else if (arg_is(a, "LOD") && i + 1 < argc) lodarg = (int)arg_num(argv[++i]);
+        else if (arg_is(a, "WATER") && i + 1 < argc) water_arg = (int)arg_num(argv[++i]) == 3 ? 3 : 2;
         else {
-            Write(Output(), "Atlantissaver 0.2 (c) 2026 Desert Palms Software. Freeware.\n"
-                  "Usage: atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n] | REPORT | BENCH | FLICKER\n"
-                  "Keys: F full screen, Space pause, Esc or Q quit\n", 187);
+            static const char usage[] = "Atlantissaver 0.2 (c) 2026 Desert Palms Software. Freeware.\n"
+                  "Usage: atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n] [WATER 2|3]\n"
+                  "       | REPORT | BENCH | FLICKER\n"
+                  "Keys: F full screen, Space pause, Esc or Q quit\n";
+            Write(Output(), (APTR)usage, sizeof usage - 1);
             libs_close();
             return 5;
         }

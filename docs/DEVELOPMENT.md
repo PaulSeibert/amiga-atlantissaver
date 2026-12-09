@@ -3,7 +3,8 @@
 Status: milestones M0 (spike), M1 (meshes, reference model) and M2 (C core, renderer, window and
 full-screen shell) are in; M3 integration (branch `m3-int`) adds the 68000 kernels behind the kernel
 boundary, the scene setting (D1 = the original's `-num_sharks 1`), a libgcc-free simulation tick and the
-water gradient fix. The contract is [SPEC.md](SPEC.md); the README covers building and release.
+water gradient fix. M4 (branch `m4-gradient`) replaces the ten water bands with a per-line copper gradient
+(section "Water gradient (M4)" below). The contract is [SPEC.md](SPEC.md); the README covers building and release.
 
 ## Design rules
 
@@ -33,7 +34,7 @@ water gradient fix. The contract is [SPEC.md](SPEC.md); the README covers buildi
 | `src/common.c` | Output to `Work:`, DateStamp ticks, VERTB counter, the double-buffered screen with both swap methods and the `UCopList` water bands, screenshot requests (from the M0 spike) |
 | `src/sim.c` | `InitFishs`, `SharkPilot`, `SharkMiss`, `WhalePilot`, 1/50 s ticks, the LCG; fixed point, 64-bit products (`long long`) for the heading |
 | `src/deform.c` | Swim group offsets from `htail`, `v`, `vtail`; whale and dolphin pitch |
-| `src/render.c` | LOD choice, visibility, matrices, cull, shade, depth sort, fill calls, palette and water bands |
+| `src/render.c` | LOD choice, visibility, matrices, cull, shade, depth sort, fill calls, palette and the water per line (`render_water`, `render_water_copper`) |
 | `src/fixmath.c` | `sin_a` (2.14), `sin30` (2.30), `atan2_a`, `hyp_l`, `a_wrap`; tables from `build/sintab.c`, `build/atantab.c` |
 | `src/kernels.h`, `src/kernels_c.c` | The kernel boundary (below), its C references and the dispatch to the 68000 kernels (`k_asm`, `NOKERNEL`); the fill state around `fill.s` / `blitfill.s` / `k_blittri.s` |
 | `src/k_xform.s`, `src/k_deform.s`, `src/k_cull.s` | The 68000 kernels (ATL_ASM builds), bit-identical to `kernels_c.c` |
@@ -113,11 +114,11 @@ model 3 s, render 2 s, report 1 s, vamos report 9 s, vamos fill 34 s: about 65 s
 | `run_refmodel_test.sh` | the float model's formulas, LCG, determinism |
 | `run_core_test.sh` | `fixmath.c` against libm and the kernels against independent references (transform vs float, deform vs a naive scan, fills vs `fillref.c`: 20000 polygons) |
 | `run_model_test.sh` | C sim, deform and projection vs `ref_model.py`: 16 cases, every vertex within 1 pixel, angles within 1/1024 turn |
-| `run_host_render_test.sh` | frame checksums of 33 views in `tests/golden/render.txt`, the cull rule against the polygon normals, the light, the pen ladder; PNGs and `sheet.png` in `build/render/` |
+| `run_host_render_test.sh` | frame checksums of 33 views in `tests/golden/render.txt`, the cull rule against the polygon normals, the light, the pen ladder, the water gradient (error to the original's ideal per style, copper changes, the copper replay equal to the host preview); PNGs (pen 0 drawn per line as the copper shows it) and `sheet.png` in `build/render/` |
 | `run_report_test.sh` | the `REPORT` text on the host: deterministic, frame checksums equal the render goldens; `ATL_REPORT_FILE=` diffs an Amiga `REPORT` output against it |
 | `run_vamos_report_test.sh` | the `REPORT` of two 68000 builds under vamos (C kernels, and the assembly kernels of ATL_ASM) equals the host's |
 | `run_kasm_test.sh` | the 68000 kernels against the C references through the dispatchers (`k_asm` 1 vs 0): random and extreme inputs on every mesh and LOD; the `k_blit_tri_xy` entry on the software blitter; `KSTUB=1` must fail |
-| `run_palette_preview.sh` | (dev tool) host pictures of the full-screen scene with the water bands per palette style, `build/palette/` |
+| `run_palette_preview.sh` | (dev tool) host pictures of the full-screen scene with the water gradient per palette style, `build/palette/` |
 | `prof/run_prof.sh` | (dev tool) 68000 cycles per piece under vamos (`prof/vcyc.py` sums the CPU core's cycles; `PROF_ASM=1` with the kernels); `prof/histo.py` attributes a `vamos -I` trace to functions |
 
 The shark cases of the model test are short (50 to 200 ticks): SharkPilot hovers around its 10
@@ -134,6 +135,12 @@ runs it in its own WinUAE per Kickstart under the shared lock (`ATL_EMU_LOCK`, a
 `ATL_REPORT_FILE=build/emu/k13/atl-report-k13.txt tests/run_report_test.sh` diffs the REPORT
 against the host. `ATL_SEQ="FILLDIAG" tests/emu/run.sh k13` runs only one command (FILLDIAG: `fill.s`
 against the C filler quad by quad).
+
+The presets boot `J:\amiga\share\atl-m2.adf`, so the runner refuses `ATL_SHARE=none` (that once booted a stale
+disk and measured the old program). The runner builds with `ATL_MEASURE=1`: `FLICKER` then also measures the water's
+copper cost (`MakeScreen` + `RethinkDisplay` per number of copper pairs), the memory round trip of open/draw/close,
+and whether `ScrollVPort` reaches the copper list; `SHOTS` adds the M3 bands, the full gradient, the second frame
+after opening and `SCROLL`. Release and demo builds leave it off (executable 80,776 bytes; measurement 83,864).
 
 ## Recorded results (9.12.2026, WinUAE cycle-exact A500, code of commit a8f8a78)
 
@@ -219,3 +226,53 @@ from the kernel build is byte-identical to the host on both Kickstarts (m3-r1, m
 
 68000 cycle profile (tests/prof, no wait states, 3 posed creatures): transform 10.5 ms with the kernel (C 12.2),
 the swim offsets 6.9 ms (9.7 before imath.h), deformation 1.3 ms, the whole projection 28 ms (33 at M2).
+
+## Water gradient (M4, 9.12.2026, branch `m4-gradient`)
+
+Paul found the ten flat water bands not good enough. What was tried, with the numbers (host: `tests/host_render.c`,
+error in 8-bit units per channel of the colour averaged over 4 lines against the original's ideal averaged the same
+way; emulator: WinUAE cycle-exact A500, raw files in `tests/emu/results/m4-*`):
+
+| Water | 4-line error max / mean | Copper pairs | Look |
+|---|---|---|---|
+| M3: ten bands, each the colour of its top | 22.5 / 9.5 | 9 | hard bands, two-step blue jumps, a cyan band |
+| nearest DAC colour per line | 7.8 / 5.0 | 15 | 16 bands, alternating cyan and blue |
+| green and blue dithered apart, 4-line Bayer (`render_water_style` 1) | 4.0 / 1.6 | 142 | smooth but cyan lines where green steps |
+| **path dithered, 4-line Bayer (style 2, V39+)** | 7.7 / 2.9 | 97 | smooth, hue holds, fine line texture |
+| path, best 25 changes (dynamic program) | 9.6 / 4.4 | 25 | centred bands with soft seams |
+| **path, best 9 changes (style 3, below V39)** | 10.6 / 5.3 | 9 | ten centred bands, hue holds |
+
+The path is ten DAC colours along the ideal line, each step green and blue together or blue alone (06A 059 048 047
+036 035 024 013 012 001): a green-only step reads as a cyan line. The dither is static (nothing moves between
+frames). Green steps are the visible ones (luma 0.587 x 17 against blue's 0.114 x 17).
+
+**Why two styles.** On KS1.3 the swap is `MakeScreen` + `RethinkDisplay`, and MrgCop merges the user copper list into
+the hardware list every frame. Measured live D1: 8.6 fps with 9 pairs, 8.3 with 25, 7.0 with 97 (about 0.2 ms per
+pair per frame). One call waits for the vertical blank and takes 312 raster lines up to 25 pairs, 625 from 50.
+`ScrollVPort` does reach the copper list on KS1.3 (checked by scanning `GfxBase->ActiView->LOFCprList` for BPL1PT,
+4 of 4) and never merges the list, but it takes about 216 raster lines per call there (76 on KS3.1), so live D1 with
+the full gradient runs at 8.3 fps. The rule set before measuring (ScrollVPort on KS1.3 only if clean and at least
+8.6 fps) was not met, so KS1.3 keeps its swap and shows style 3 at M3's cost; `SCROLL` gives the full gradient there.
+KS3.1 swaps with `ScrollVPort` and shows style 2 at no cost (8.9 fps either way).
+
+Not built (evaluated): bubbles from hardware sprites (the original has none, and sprite colours 17-31 lie outside
+the 16-colour screen palette); a glow at the top or fog at the bottom (free in copper terms but not the original's
+linear gradient: a table change if Paul wants it); continuing the gradient into the PAL border below the 200-line
+screen (unproven whether a UCopList may wait past its ViewPort on 1.3; the border shows the last line, 001).
+
+Recorded results (final build, `tests/emu/results/m4-final`; earlier runs `m4-r2` full gradient on the KS1.3 swap,
+`m4-r4` first ScrollVPort run, `m4-r5` 25 changes):
+
+| | KS1.3 | KS3.1 |
+|---|---|---|
+| Live D1, M4 default / as M3, same run | **8.6 / 8.6 fps** (874 / 872 ticks) | **8.9 / 8.9 fps** (842 / 839) |
+| Live D1 with `SCROLL` (full gradient) | 8.3 fps, ScrollVPort 216-223 lines per call | 9.0 fps, 76-80 lines |
+| Live scenes 5 / 7 | 5.1 / 3.6 fps | 5.2 / 3.6 fps |
+| FLICKER (poses and live) | clean, 150/150 | clean, 0/150 into the next frame |
+| One MakeScreen + RethinkDisplay, 0 / 10 / 25 / 35 / 50 / 97 pairs | 312 / 312 / 312 / 394 / 625 / 644 lines | 756 / 938 / 944 / 1251 / 1251 / 1877 lines |
+| Open + 5 frames + close x3, memory not returned | 0 bytes (default and `SCROLL`) | 0 bytes |
+| REPORT vs host | byte-identical | byte-identical |
+| BENCH D1 real loop / posed worst case | 11.4 / 6.8 fps (unchanged) | 12.6 / 7.7 fps (unchanged) |
+
+Host suite after the last edit: all 9 tests pass (`tests/run-all-host.sh`, about 90 s). Executable: release 80,776
+bytes (`./build.sh`), measurement build 83,864 (`ATL_MEASURE=1`, what `tests/emu/run.sh` builds).

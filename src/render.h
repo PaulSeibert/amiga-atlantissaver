@@ -41,9 +41,17 @@ void render_frame(const Sim *s, const RenderCfg *c, RenderStats *st);
 #define PEN_FAR 9
 #define PEN_TEXT 15
 int render_shade_pen(LONG d, int far_set);       /* d = normal . light, 2.14 -> pen */
-void render_palette(UWORD *rgb4);                /* 16 entries, pen 0 = the top water band */
+void render_palette(UWORD *rgb4);                /* 16 entries, pen 0 = the water of the top line */
 extern int render_palette_style;                 /* 0: M2 ladder from 0.3; 1: from 0.5 (default); 2: 1 plus a highlight pen */
-#define NBANDS 10
-UWORD render_band(int i);                        /* water colour of band i (0 = surface), RGB4 */
+#define WATER_LINES 200                          /* the full-screen height: one water colour per line */
+UWORD render_water(int y);                       /* pen 0's colour on screen line y (0 = surface), RGB4 */
+extern int render_water_style;                   /* 2: dithered along a hue-keeping path (V39+); 3: the same path
+                                                    with 9 changes (below V39); 1: green and blue dithered apart;
+                                                    0: M3's ten bands (1 and 0: tests and ATL_MEASURE only) */
+#define WATER_MAXCOP 160                         /* bound on the colour changes (copper WAIT + MOVE pairs) */
+#define WATER_MAX13 9                            /* style 3's bound (MakeScreen + RethinkDisplay below V39) */
+int render_water_copper(short *line, UWORD *col, int max);   /* the lines where the colour changes and the new
+                                                    colour (first max entries); returns how many there are */
+UWORD render_screen_rgb4(const UWORD *pal, int pen, int y);  /* what full screen shows for pen on line y */
 
 #endif

@@ -1,6 +1,6 @@
 # Atlantissaver: SPEC
 
-Status: **v0.3, 9.12.2026: milestones M0 (spike), M1 (meshes, reference model) and M2 (C core: simulation, renderer, window and full-screen shell) are built and measured; the 68000 kernels and adaptive LOD are not.** Written 8.12.2026. This is the contract. If an
+Status: **v0.5, 9.12.2026: milestones M0 to M3 are built and measured (68000 kernels, live D1 at real time); M4 so far: the per-line water gradient (section 5.5). Adaptive LOD is not built.** Written 8.12.2026. This is the contract. If an
 approach has to diverge, stop and ask Paul first and change this file in the same commit (add a
 line to the version history). Every number is **measured** (tool, date), **derived** (from a named
 source) or **target** (to be measured). Section 9 now holds the M0 measurements (WinUAE cycle-exact A500 KS1.3 and KS3.1; raw results in
@@ -188,8 +188,8 @@ visually in M0. (The first draft's "bounding-sphere sorting with intersections" 
 - Palette (full screen), 14 of 16 pens: about 8 lit/shaded steps of the one blue-grey creature
   colour plus about 6 water steps; far creatures darken toward the water colour (depth cue). Pens
   not used by creatures are free for the gradient.
-- **Water gradient without redrawing it:** pen 0 is the background; its colour is changed per band
-  with an OS **user copper list** (`UCopList`: `CINIT`, `CWAIT`, `CMOVE`, `CEND`, graphics V33),
+- **Water gradient without redrawing it:** pen 0 is the background; its colour is changed per line
+  (M4; M0 to M3 used ten bands) with an OS **user copper list** (`UCopList`: `CINIT`, `CWAIT`, `CMOVE`, `CEND`, graphics V33),
   attached to the ViewPort and applied by `MakeScreen`/`RethinkDisplay`. The buffer is cleared to pen
   0 each frame (blitter `BltClear`), so the gradient costs no CPU or blitter time. This is the
   OS-legal route; **Atlantissaver does not take over the Copper or write COP1LC** (Rubik and Saddle
@@ -224,9 +224,39 @@ visually in M0. (The first draft's "bounding-sphere sorting with intersections" 
   in D1 and steers nothing, so this changes nothing that is shown); 5 = `-num_sharks 3`, three sharks, the
   dolphin and the mother whale; 7 = the original's default, all seven drawn and simulated. `REPORT` keeps the
   seven-creature simulation. The model test proves the one-shark scene against `tools/ref_model.py --sharks 1`.
+- **Water as built (M4, `render_water`, `render_water_copper`).** Paul found the ten flat bands not good enough. A
+  4-bit DAC has only 6 green and 10 blue steps between the original's top (0, .4, .7) and bottom (0, .025, .09), so
+  even one colour per line gives at best 16 bands, and quantising green and blue on their own puts cyan bands where
+  green steps before blue. Built instead: a path of ten DAC colours along the ideal line that steps green and blue
+  together or blue alone (06A 059 048 047 036 035 024 013 012 001), and each line dithered between the two path
+  colours around its ideal colour by a **static** 4-line ordered pattern (thresholds 1/8, 5/8, 3/8, 7/8; nothing
+  changes from frame to frame, so it cannot shimmer). Neighbouring lines differ by at most one DAC step and never in
+  green alone. Measured on the host (`tests/host_render.c`, 8-bit units, per channel, colour averaged over 4 lines
+  against the ideal averaged the same way): **M3 bands max 22.5 / mean 9.5; M4 (style 2) max 7.7 / mean 2.9**; 97
+  colour changes = 97 copper WAIT + MOVE pairs + CEND = 195 user copper instructions (bound 160 pairs), one UCopList
+  buffer (6 bytes per entry). The last line is the darkest colour 001, because it also fills the PAL border below
+  the 200-line screen. Pens 1..15 are unchanged (the far pens keep M3's middle water 035), so creature pixels and
+  `REPORT` do not change. Real-display look is unproven (WinUAE only; on a CRT the 4-line pattern should blend better
+  than on the line-doubled WinUAE window).
+- **The swap decides how rich the water can be (M4, measured on WinUAE A500 KS1.3).** `MakeScreen` + `RethinkDisplay`
+  merges the user copper list into the hardware list on every swap (MrgCop), and the call waits for the vertical
+  blank: with 0 to 25 copper pairs it takes one frame, with 35 one or two, with 50 and more two. The full gradient on
+  that path dropped live D1 from 8.6 to 7.0 fps (same build, same run). `ScrollVPort` below V39 does reach the copper
+  list on KS1.3 (4 of 4 swaps checked in the running list) but takes about 216 raster lines per call there (76 on
+  KS3.1), and live D1 with the full gradient ran at 8.3 fps, below the 8.6 of M3's configuration, with 1 of 150 calls
+  running into the next frame in scenes 5 and 7 in one run (0 in the next). **Decision (rule set before the
+  measurement: ScrollVPort on KS1.3 only if clean and at least 8.6 fps): not met.** A shorter list on the old path
+  costs too: 25 pairs (soft two-line seams) ran live D1 at 8.3 fps, the same as `SCROLL`, so the merge costs about
+  0.2 ms per pair per frame. So: **graphics V39+ (ScrollVPort) shows style 2; below V39 (`MakeScreen` +
+  `RethinkDisplay`, as before) shows style 3**, the same hue-keeping path with **9 changes, as many as M3's bands**:
+  ten bands, each centred on its own colour, chosen by a dynamic program over the 200 lines (4-line average error max
+  10.6 / mean 5.3 against M3's 22.5 / 9.5: M3 showed each band's top colour, with blue jumps of two DAC steps and a
+  cyan band). Options: `WATER 2` / `WATER 3` force a style; `SCROLL` uses ScrollVPort below V39 too and so shows the
+  full gradient (8.3 fps on KS1.3, against 8.6). **Paul to choose for KS1.3:** smooth water at 8.3 fps (`SCROLL`) or
+  the centred bands at 8.6 fps (default).
 - Double buffering as Rubik: draw into the hidden bitmap, show it with `ScrollVPort` + `WaitTOF` on
-  graphics V39+, `MakeScreen` + `RethinkDisplay` below that; swap only between screen top + 8 and
-  line 300 minus the longest call seen; `FLICKER` measures it.
+  graphics V39+, `MakeScreen` + `RethinkDisplay` below that (option `SCROLL`: ScrollVPort there too); swap only
+  between screen top + 8 and line 300 minus the longest call seen; `FLICKER` measures it.
 
 ### 5.6 Simulation
 
@@ -306,7 +336,7 @@ stays as a fallback (`NOBLIT`, and non-68000 CPUs where the blitter path is off)
 | 68020/A1200 same binary | adaptive LOD fills the ladder up to L0 | **target**, measure when M2 runs |
 | Frame budget | average <= 70 percent, worst <= 100 percent at the chosen rate | rule from the engineering standards; the 70 percent rule is not met at 8 fps on the A500 (note it in the readme) |
 | Chip RAM | 64,000 bytes buffers + small | derived |
-| Executable | < 80 KB | 79,600 bytes (M3) |
+| Executable | < 80 KB (81,920 bytes) | 80,776 bytes release (M4; M3 79,600); the measurement build (`ATL_MEASURE=1`, used by `tests/emu/run.sh`) 83,864 |
 
 **M2 measured (9.12.2026, `atlantissaver BENCH` and `FLICKER`, WinUAE cycle-exact A500, results in DEVELOPMENT.md).**
 Scene: the shark, the dolphin and the mother whale at fixed poses, all in view (M2 default, D1), 40 frames per timing.
@@ -367,6 +397,23 @@ guard band (clipped triangles no longer fall back to the C filler); all bit-iden
 (`REPORT` byte-identical between the C and the assembly kernels on the host, under vamos and on both Kickstarts).
 Executable 79,600 bytes (target < 80 KB: close); chip RAM adds the guard-band scratch plane (18,424 bytes).
 
+**M4 water measured (9.12.2026, WinUAE cycle-exact A500, raw files in `tests/emu/results/m4-r2`, `-r4`, `-r5`,
+`-final`; `FLICKER` of the measurement build).** Live D1, 150 frames, same build and run unless noted:
+
+| Live D1 | KS1.3 | KS3.1 |
+|---|---|---|
+| as M3 (ten bands; KS1.3 `MakeScreen` + `RethinkDisplay`) | 8.6 fps | 8.9 fps |
+| **M4 default** (KS1.3 style 3, 9 changes; KS3.1 style 2, 97 changes, ScrollVPort) | **8.6 fps** (874 ticks against 872) | 8.9 fps |
+| full gradient with `MakeScreen` + `RethinkDisplay` (run m4-r2) | 7.0 fps | - |
+| 25 changes with `MakeScreen` + `RethinkDisplay` (run m4-r5) | 8.3 fps | - |
+| full gradient with `SCROLL` (ScrollVPort, 216 lines per call on KS1.3) | 8.3 fps | 8.9 fps |
+
+FLICKER clean in all of them on the default swap; one `SCROLL` run on KS1.3 had 1 of 150 calls into the next frame
+in scenes 5 and 7. One `MakeScreen` + `RethinkDisplay` on KS1.3 waits for the vertical blank and takes 312 raster lines
+with 0 to 25 copper pairs, 394 with 35, 625 from 50. Open, draw, close three times returns all memory (0 bytes, both
+swaps, both Kickstarts). The full gradient adds 1,760 bytes per open screen (about 700 of it chip) over M3's bands.
+`REPORT` byte-identical to the host on both Kickstarts; `BENCH` unchanged (no display involved).
+
 **Decisions (Paul, 8.12.2026):**
 - **D1, default scene on a stock A500: three creatures (shark, dolphin, whale) at L2, aiming for
   8 fps** (about 8 fps is predicted, not yet measured: M2 measures it). A second shark and more
@@ -420,7 +467,8 @@ offsets (`deform_offsets`, about 7 ms per frame), the depth sort and draw loop (
 host pictures of the CPU filler (`tests/run_palette_preview.sh`), creatures that break into slivers with water
 showing through at every LOD, also with back-face culling off (the blitter screenshots look solid): to be
 explained; (4) interpenetration artefacts; (5) the verbatim licence notices are pasted at release time; (6) no
-real-hardware proof; (7) Paul's confirmations of the D1 scene and the palette (section 9).
+real-hardware proof; (7) Paul's confirmations of the D1 scene and the palette (section 9); (8) the KS1.3 water: centred bands at 8.6 fps
+(default) or the smooth gradient with `SCROLL` at 8.3 fps (section 5.5).
 
 ## Appendix: corrections to the first draft
 
@@ -443,4 +491,5 @@ real-hardware proof; (7) Paul's confirmations of the D1 scene and the palette (s
 | 0.1 | 8.12.2026 | First specification, from the xscreensaver sources as read 8.12.2026 |
 | 0.2 | 8.12.2026 | M0 spike merged; D1 (3 creatures at L2) and D2 (replicate the original) decided by Paul: measured costs (section 9), polygon/vertex corrections (891 / 652), position range, triangle top-vertex rule, `UCopList` proved, L2 default, decisions D1 and D2 |
 | 0.3 | 9.12.2026 | M1/M2 built and measured: L3 mesh level and exact counts, palette ladder from 0.3, window and full-screen shell, `REPORT` equal on both Kickstarts, `BENCH` and `FLICKER` numbers, finding that the 1/50 s tick simulation (29 ms per tick in C) cannot run in real time on a stock A500, section 5.6 and 9 updated |
+| 0.5 | 9.12.2026 | M4 water: per-line copper gradient dithered along a hue-keeping DAC path (style 2) on V39+; on KS1.3 the swap (`MakeScreen` + `RethinkDisplay`) merges the copper list every frame, so below V39 the same path as 9 centred bands (style 3, M3's cost); option `SCROLL` (ScrollVPort below V39, full gradient, 8.3 fps); measurement code behind `ATL_MEASURE` |
 | 0.4 | 8.12.2026 | M3 integration: 68000 kernels behind the kernel boundary (`NOKERNEL` keeps the C path), scenes 3 / 5 / 7 (D1 = `-num_sharks 1`, baby not ticked), exact libgcc-free tick (4.0 ms D1), catch-up 8, gradient right way up, palette ladder from 0.5 (proposal), live D1 8.6 fps KS1.3 / 8.9 KS3.1 at 100 percent real time |

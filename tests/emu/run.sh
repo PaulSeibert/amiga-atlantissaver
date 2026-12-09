@@ -6,6 +6,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 LOCK=${ATL_EMU_LOCK:?set ATL_EMU_LOCK to the shared emulator lock file}
+export ATL_MEASURE=${ATL_MEASURE:-1}   # the measurement build (FLICKER copper sweep and ScrollVPort probe)
+# the preset boots J:\amiga\share\atl-m2.adf: build.sh must copy the disk there (do not set ATL_SHARE=none)
+[ "${ATL_SHARE:-}" = none ] && { echo "ATL_SHARE=none would boot a stale disk: unset it"; exit 1; }
 mkdir -p build/emu "$(dirname "$LOCK")"
 cp tests/emu/presets/atl-m2-k13.uae tests/emu/presets/atl-m2-k31.uae /mnt/j/amiga/presets/
 W='\\wsl.localhost\Ubuntu-24.04'$(pwd -P | tr '/' '\\')

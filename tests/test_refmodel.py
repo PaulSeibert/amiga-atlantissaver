@@ -169,5 +169,90 @@ class SimTests(unittest.TestCase):
                                100 * 0.5 * 0.8 / s.mom.loop_scale, places=6)
 
 
+SYN = {"name": "syn", "bake": {"d": [1, 1, 1], "o": [0, 0, 0]},
+       "lods": [{"lod": 0, "vertices": [{"p": [0, 0, 0]}, {"p": [1000, 0, 0]}, {"p": [0, 1000, 0]}],
+                 "groups": [{"axis": "y", "term": "seg3", "mult": 1.1, "vertices": [2]}]}]}
+
+
+class ProjectionTests(unittest.TestCase):
+    """The original's camera: gluPerspective(400, w/h, ...) with an identity model-view matrix, so
+    the camera sits at the origin looking down -z; FishTransform = translate(y, z, -x) * rotate(-psi, y)
+    * rotate(theta, x) * rotate(-phi, z).  fovy 400 degrees acts as 40 (tan(200) = tan(20)): a focal
+    length of 274.75 pixels on a 320 x 200 screen (square pixels), centre (160, 100)."""
+
+    def test_camera_constants(self):
+        self.assertAlmostEqual(rm.FOCAL_PX, 274.748, places=2)
+        self.assertEqual((rm.CX, rm.CY), (160, 100))
+
+    def test_origin_projects_to_centre_when_on_axis(self):
+        f = rm.Fish(x=100000.0, y=0.0, z=0.0)
+        pts = rm.project_vertices(SYN, 0, {"seg3": 0.0}, 0.0, f)
+        self.assertAlmostEqual(pts[0][0], 160.0, places=6)
+        self.assertAlmostEqual(pts[0][1], 100.0, places=6)
+        self.assertAlmostEqual(pts[0][2], 100000.0, places=6)          # depth = x
+        self.assertAlmostEqual(pts[1][0], 160.0 + rm.FOCAL_PX * 1000 / 100000.0, places=6)
+        self.assertAlmostEqual(pts[2][1], 100.0 - rm.FOCAL_PX * 1000 / 100000.0, places=6)  # +y is up
+
+    def test_world_y_goes_right_and_z_goes_up(self):
+        f = rm.Fish(x=50000.0, y=5000.0, z=2000.0)
+        pts = rm.project_vertices(SYN, 0, {"seg3": 0.0}, 0.0, f)
+        self.assertAlmostEqual(pts[0][0], 160.0 + rm.FOCAL_PX * 5000 / 50000.0, places=6)
+        self.assertAlmostEqual(pts[0][1], 100.0 - rm.FOCAL_PX * 2000 / 50000.0, places=6)
+
+    def test_psi_90_turns_the_nose_toward_the_camera_axis(self):
+        # rotate(-90, y) maps object +x to camera +z (away), i.e. depth = x_fish - ... check both signs
+        f = rm.Fish(x=100000.0, y=0.0, z=0.0, psi=90.0)
+        pts = rm.project_vertices(SYN, 0, {"seg3": 0.0}, 0.0, f)
+        self.assertAlmostEqual(pts[1][0], 160.0, places=4)               # x offset went into depth
+        self.assertAlmostEqual(pts[1][2], 100000.0 - 1000.0, places=4)   # glRotatef(-90, 0,1,0): x -> -z
+
+    def test_group_offset_uses_term_and_multiplier(self):
+        f = rm.Fish(x=100000.0)
+        a = rm.project_vertices(SYN, 0, {"seg3": 0.0}, 0.0, f)
+        b = rm.project_vertices(SYN, 0, {"seg3": 100.0}, 0.0, f)
+        self.assertAlmostEqual(a[2][1] - b[2][1], rm.FOCAL_PX * 110.0 / 100000.0, places=5)   # 1.1 * 100
+        self.assertEqual(a[0], b[0])                                       # vertex 0 is in no group
+
+    def test_bake_scale_and_offset(self):
+        info = dict(SYN, bake={"d": [-3, 3, -3], "o": [0, 0, 8000]})
+        f = rm.Fish(x=100000.0)
+        pts = rm.project_vertices(info, 0, {"seg3": 0.0}, 0.0, f)
+        # baked z = +8000 is toward the camera (depth = x_fish - z): depth 92000
+        self.assertAlmostEqual(pts[1][0], 160.0 - rm.FOCAL_PX * 3000 / 92000.0, places=4)
+        self.assertAlmostEqual(pts[2][1], 100.0 - rm.FOCAL_PX * 3000 / 92000.0, places=4)
+
+    def test_pitch_rotates_about_x_after_the_bake(self):
+        info = dict(SYN, bake={"d": [1, 1, 1], "o": [0, 0, 1000]})   # vertex 0 at z = 1000
+        f = rm.Fish(x=100000.0)
+        flat = rm.project_vertices(info, 0, {"seg3": 0.0}, 0.0, f)[0]
+        up = rm.project_vertices(info, 0, {"seg3": 0.0}, 90.0, f)[0]
+        self.assertAlmostEqual(flat[1], 100.0, places=6)
+        # glRotatef(90, 1, 0, 0): z -> -y
+        self.assertAlmostEqual(up[1], 100.0 + rm.FOCAL_PX * 1000 / 100000.0, places=2)
+
+    def test_terms_per_creature(self):
+        f = rm.Fish(v=2.0, htail=30.0, vtail=0.25)
+        t = rm.creature_terms("shark", f)
+        self.assertAlmostEqual(t["seg1"], rm.shark_segs(30.0, 2.0)[0])
+        self.assertAlmostEqual(t["segup"], 50 * 2.0 * 0.25)
+        self.assertEqual(t["chomp"], 0.0)
+        t = rm.creature_terms("whale", f)
+        self.assertAlmostEqual(t["seg7"], rm.whale_segs(30.0, 2.0)[7])
+        self.assertEqual(rm.creature_pitch("whale", f), rm.whale_pitch(30.0, 2.0))
+        self.assertEqual(rm.creature_terms("dolphin", f)["chomp"], 100)
+        self.assertEqual(rm.creature_pitch("shark", f), 0.0)
+
+    def test_visibility_and_lod_rules(self):
+        R, body = 4000.0, 6500.0
+        self.assertTrue(rm.creature_visible(60000.0, 0.0, 0.0, R))
+        self.assertFalse(rm.creature_visible(-5000.0, 0.0, 0.0, R))           # behind the camera
+        self.assertFalse(rm.creature_visible(5000.0, 0.0, 0.0, R))            # too close to the near limit
+        self.assertFalse(rm.creature_visible(600000.0, 0.0, 0.0, R))          # beyond 16-bit depth range
+        self.assertFalse(rm.creature_visible(60000.0, 90000.0, 0.0, R))       # far off to the side
+        self.assertEqual(rm.lod_for(body, 80000.0), 2)                        # 6500 * 275 / 80000 = 22 px
+        self.assertEqual(rm.lod_for(body, 100000.0), 3)                       # 17.9 px: far
+        self.assertEqual(rm.lod_for(body, 80000.0, fixed=1), 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

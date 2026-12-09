@@ -29,7 +29,7 @@ static unsigned fnv(void)
     long i;
     for (p = 0; p < 4; p++)
         for (i = 0; i < BPR * H; i++)
-            h = (h ^ buf[p][i]) * 16777619u;
+            h = (h ^ buf[p][i ^ 1]) * 16777619u;     /* i ^ 1: the buffer holds big-endian words (as on the Amiga) */
     return h;
 }
 

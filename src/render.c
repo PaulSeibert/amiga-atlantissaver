@@ -207,9 +207,9 @@ void render_frame(const Sim *s, const RenderCfg *c, RenderStats *st)
 }
 
 /* ---- palette ----------------------------------------------------------------------------------- */
-#define MAT_R 0.46
-#define MAT_G 0.66
-#define MAT_B 0.795
+#define MAT_R 460              /* the original's material (0.46, 0.66, 0.795), per mille: no FPU */
+#define MAT_G 660
+#define MAT_B 795
 
 static UWORD rgb4(int r, int g, int b)                      /* components 0..255 */
 {
@@ -234,11 +234,11 @@ void render_palette(UWORD *p)
     for (k = 0; k < 8; k++) {                               /* intensity 0.3 .. 1.0: the original's ambient 0.1 would be
                                                                as dark as the water on a 4-bit palette */
         int i256 = 77 + (179 * k) / 7;
-        p[PEN_NEAR + k] = rgb4((int)(MAT_R * i256), (int)(MAT_G * i256), (int)(MAT_B * i256));
+        p[PEN_NEAR + k] = rgb4(MAT_R * i256 / 1000, MAT_G * i256 / 1000, MAT_B * i256 / 1000);
     }
     for (k = 0; k < 6; k++) {                               /* the same steps, a third of the way to the water */
         int i256 = 77 + (179 * k) / 5;
-        int r = (int)(MAT_R * i256), g = (int)(MAT_G * i256), b = (int)(MAT_B * i256);
+        int r = MAT_R * i256 / 1000, g = MAT_G * i256 / 1000, b = MAT_B * i256 / 1000;
         p[PEN_FAR + k] = rgb4((r + wr) / 2, (g + wg) / 2, (b + wb) / 2);
     }
     p[PEN_TEXT] = 0xFFF;

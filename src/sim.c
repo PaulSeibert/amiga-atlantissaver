@@ -171,7 +171,10 @@ static void shark_miss(Sim *s, int i)
             continue;
         X = o->x - me->x; Y = o->y - me->y; Z = o->z - me->z;
         thetal = me->theta;
-        if (hyp_l(hyp_l(X, Y), Z) < POSX(6000L))
+        /* the 68000 has no 32-bit multiply: skip the two hyp_l when one axis alone is a unit past the
+           radius (hyp_l is within 2e-5 of the true length, so the decision cannot change) */
+        if ((X > POSX(6001L) || X < -POSX(6001L) || Y > POSX(6001L) || Y < -POSX(6001L) ||
+             Z > POSX(6001L) || Z < -POSX(6001L)) ? 0 : hyp_l(hyp_l(X, Y), Z) < POSX(6000L))
             me->theta += Z > 0 ? -STEP10 : STEP10;
         me->dtheta += ((me->theta - thetal) * 225L) >> 9;
     }

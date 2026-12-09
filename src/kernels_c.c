@@ -10,12 +10,23 @@
 #include <exec/execbase.h>
 #include <graphics/gfx.h>
 #include <proto/exec.h>
+#ifndef ATL_VAMOS
 #include <proto/graphics.h>
+#endif
 #include "blitcfg.h"
 extern struct ExecBase *SysBase;
+#ifdef ATL_VAMOS                                   /* tests/run_vamos_report_test.sh: no graphics.library under vamos */
+#define wait_blit() ((void)0)
+#define OwnBlitter() ((void)0)
+#define DisownBlitter() ((void)0)
+#define BltClear(m, b, f) ((void)0)
+#else
+#define wait_blit() WaitBlit()
+#endif
 #endif
 
 int k_skip_fill;
+void (*k_trace)(const short *x, const short *y, int pen);   /* debugging: sees every quad */
 long k_fills_blit, k_fills_cpu;
 
 static inline short div_q(LONG n, short d)        /* 32 / 16 -> 16: one divs.w, not __divsi3 */
@@ -102,6 +113,10 @@ static UWORD *bl_rows;
 static long bl_size, bl_nrows;
 static int fill_asm_ok, blit_on, blit_owned, blit_pending;
 static UBYTE *cur_planes[4];
+UBYTE *diag_b[4];                                  /* FILLDIAG (main.c): the C filler's planes, or NULL */
+long diag_n, diag_bad;
+long diag_first[2];
+short diag_xy[4][12];
 
 void k_fill_close(void)
 {
@@ -169,16 +184,16 @@ void k_fill_begin(void)
         return;
     if (blit_on) {
         OwnBlitter();
-        WaitBlit();
+        wait_blit();
         blit_owned = 1;
     } else
-        WaitBlit();                       /* the clear started earlier must be done */
+        wait_blit();                       /* the clear started earlier must be done */
 }
 
 void k_fill_end(void)
 {
     if (blit_owned) {
-        WaitBlit();
+        wait_blit();
         DisownBlitter();
         blit_owned = blit_pending = 0;
     }
@@ -191,6 +206,8 @@ void k_clear(UBYTE *mem, long bytes)
 
 void k_fill_quad(const short *x, const short *y, int pen)
 {
+    if (k_trace)
+        k_trace(x, y, pen);
     if (k_skip_fill)
         return;
     if (blit_on && blit_owned) {
@@ -201,16 +218,43 @@ void k_fill_quad(const short *x, const short *y, int pen)
         }
     }
     if (blit_pending) {                               /* painter order: the blits so far first */
-        WaitBlit();
+        wait_blit();
         blit_pending = 0;
     }
     k_fills_cpu++;
+    if (diag_b[0] && fill_asm_ok) {                   /* FILLDIAG: asm into A, C reference into B, compare */
+        int p, bad = 0;
+        long i;
+        UBYTE *keep[4];
+        for (p = 0; p < 4; p++) keep[p] = cur_planes[p];
+        fill_quad_asm(x, y, pw[pen][0]);
+        fr_planes(diag_b);
+        fr_quad(x, y, pw[pen][0]);
+        fr_planes(keep);
+        for (p = 0; p < 4 && !bad; p++)
+            for (i = 0; i < bc.bpr * bc.h; i++)
+                if (cur_planes[p][i] != diag_b[p][i]) { bad = 1; break; }
+        diag_n++;
+        if (bad) {
+            diag_bad++;
+            if (diag_bad <= 4) {
+                diag_first[0] = diag_n;
+                diag_first[1] = pen;
+                for (p = 0; p < 4; p++) { diag_xy[diag_bad - 1][p] = x[p]; diag_xy[diag_bad - 1][4 + p] = y[p]; }
+                diag_xy[diag_bad - 1][8] = (short)diag_n; diag_xy[diag_bad - 1][9] = (short)pen;
+                diag_xy[diag_bad - 1][10] = (short)i; diag_xy[diag_bad - 1][11] = (short)p;
+            }
+            for (p = 0; p < 4; p++)                   /* resynchronise B with A */
+                for (i = 0; i < bc.bpr * bc.h; i++) diag_b[p][i] = cur_planes[p][i];
+        }
+        return;
+    }
     if (fill_asm_ok && !fill_quad_asm(x, y, pw[pen][0]))
         return;
     fr_quad(x, y, pw[pen][0]);
 }
 
-#else  /* ------------------------------------------------------------ host build: C reference filler */
+#else /* ------------------------------------------------------------ host build: C reference filler */
 
 void k_fill_close(void) { }
 
@@ -228,6 +272,8 @@ void k_clear(UBYTE *mem, long bytes) { memset(mem, 0, (size_t)bytes); }
 
 void k_fill_quad(const short *x, const short *y, int pen)
 {
+    if (k_trace)
+        k_trace(x, y, pen);
     if (k_skip_fill)
         return;
     k_fills_cpu++;

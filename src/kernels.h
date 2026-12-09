@@ -77,6 +77,7 @@ void k_fill_tri(const short *x, const short *y, int pen);
 
 /* Diagnostics (BENCH): fills skipped when non-zero; counters of what was drawn. */
 extern int k_skip_fill;
+extern void (*k_trace)(const short *x, const short *y, int pen);   /* debugging hook */
 extern long k_fills_blit, k_fills_cpu;
 
 #endif

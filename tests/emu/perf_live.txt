@@ -1,11 +1,15 @@
 # tests/emu/check_perf.py thresholds (WinUAE cycle-exact; fps). M4 baseline (run m5-r1, KS1.3, the M4 renderer and
 # swap with the M5 hotkeys): live D1 8.5, live 5 5.0, live 7 3.6; BENCH real loop D1 11.4, posed worst case 6.8,
-# render-only L2 8.4. Raised in the commit that earns them (red on the run before).
-k13 live    3  9.3      # M5 target: the sim inside the KS1.3 swap (swap task) + the exact C speed-ups
-k13 loop    3  1  7.2   # the posed worst case (no display swap in BENCH: the C speed-ups alone)
-k13 render  0  8.8      # render only, L2 posed
-k31 live    3  9.5
-k31 loop    3  1  8.1
-a12 live    3  18.0     # A1200 (68EC020, AGA, KS3.1): r2 16.3 with the CPU filler (Rubik's 68020 rule)
-a12 loop    3  1  17.0  # r2 14.4 (CPU filler), 18.6 with the blitter forced on
-a12 render  0  18.0     # r2 15.5 (CPU filler), 20.0 forced blitter
+# render-only L2 8.4. The first thresholds (k13 9.3 / 7.2 / 8.8, k31 9.5 / 8.1, a12 18.0 / 17.0 / 18.0) were red on
+# m5-r1 (KS1.3) and m5-r2 (A1200); KS3.1's were set before the C speed-ups and already met in m5-r2. Since m5-r3 they
+# are regression gates at about 97 percent of the M5 numbers (KS1.3 11.3 / 8.2 / 10.0, KS3.1 12.6 / 9.3 / 11.4,
+# A1200 21.9 / 20.1 / 21.5).
+k13 live    3  11.0     # the sim inside the KS1.3 swap (swap task) + the exact C speed-ups + the clear overlap
+k13 loop    3  1  7.9   # the posed worst case (no display swap in BENCH)
+k13 render  0  9.7      # render only, L2 posed
+k31 live    3  12.2
+k31 loop    3  1  9.0
+k31 render  0  11.0
+a12 live    3  21.2     # A1200 (68EC020, AGA, KS3.1): the blitter filler on the 68020 since M5
+a12 loop    3  1  19.5
+a12 render  0  20.8

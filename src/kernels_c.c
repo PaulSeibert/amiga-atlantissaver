@@ -344,7 +344,8 @@ void k_fill_end(void)
         wait_blit();
         DisownBlitter();
         blit_owned = blit_pending = 0;
-    }
+    } else
+        wait_blit();                       /* nothing filled: the clear must still be done before the swap */
 }
 
 void k_clear(UBYTE *mem, long bytes)

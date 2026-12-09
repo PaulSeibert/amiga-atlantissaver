@@ -157,6 +157,8 @@ static int draw_creature(const Fish *f, const RenderCfg *c, RenderStats *st)
     st->verts += lod->nverts;
     n = k_cull(lod, p.sx, p.sy, p.sz, p.lobj, p.depth > FAR_CUE, c->penmap, key, info);
     sort_far_first(n);
+    k_fill_begin();                    /* M5: own the blitter (and wait for the frame's clear) only now, so that the
+                                          clear runs while the first creature is projected, culled and sorted */
     for (i = 0; i < n; i++) {
         UWORD in = info[ord[i]];
         const MeshPoly *q = &lod->polys[in & 255];

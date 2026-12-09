@@ -296,8 +296,7 @@ static void draw_frame_begin(RenderStats *st, SwapLog *lg)
     present_end();
     if (fullscreen) k_clear(sbuf[back], 4 * PLSZ);
     else { SetRast(&wrp, wrp.FgPen); }
-    k_fill_begin();
-    render_frame(&sim, &cfg, st);
+    render_frame(&sim, &cfg, st);      /* k_fill_begin: render.c, after the first creature's math (the clear runs) */
     k_fill_end();
     overlay();
     present_begin(lg);
@@ -529,7 +528,6 @@ static long time_frames(int what, RenderStats *st)
         }
         k_clear(bplanes[0], 4 * PLSZ);
         if (what == 3) { WaitBlit(); continue; }
-        k_fill_begin();
         render_frame(&sim, &cfg, st);
         k_fill_end();
     }
@@ -642,7 +640,6 @@ static int do_bench(void)
             wanted += dt;
             for (k = 0; k < dt && k < CATCHUP; k++) { sim_tick(&sim); simticks++; }
             k_clear(bplanes[0], 4 * PLSZ);
-            k_fill_begin();
             if (posed) { pose_step(&posesim, fr); render_frame(&posesim, &cfg, &st); }
             else render_frame(&sim, &cfg, &st);
             k_fill_end();

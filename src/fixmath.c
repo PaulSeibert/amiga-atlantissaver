@@ -7,10 +7,7 @@
 
 short sin_a(LONG a)
 {
-    ULONG u = (ULONG)a;
-    int i = (int)((u >> 16) & 1023);
-    short s0 = sintab[i], s1 = sintab[(i + 1) & 1023];
-    return (short)(s0 + (smul32_16((LONG)(u & 0xFFFF), (short)(s1 - s0)) >> 16));
+    return sin_a_inl(a);
 }
 
 short cos_a(LONG a)

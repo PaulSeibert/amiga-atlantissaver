@@ -18,6 +18,29 @@ extern const unsigned short hyptab[257];
 extern const long sin30q[257];     /* sin of the first quarter turn, 2.30 */
 
 short sin_a(LONG a);               /* 2.14, linear interpolation between table entries (matrices) */
+/* sin_a's body, inline (the per-frame swim offsets call it 8 times per creature); same bits */
+static inline short sin_a_inl(LONG a)
+{
+    ULONG u = (ULONG)a;
+    int i = (int)((u >> 16) & 1023);
+    short s0 = sintab[i], s1 = sintab[(i + 1) & 1023];
+    LONG d = (LONG)(u & 0xFFFF), p;
+    short m = (short)(s1 - s0);
+    /* smul32_16(d, m) >> 16 (imath.h), written out so that fixmath.h needs no imath.h */
+#ifdef __m68k__
+    {
+        ULONG lo = (UWORD)d, hi = (UWORD)((ULONG)d >> 16);
+        __asm__("mulu.w %1,%0" : "+d"(lo) : "dmi"((UWORD)m));
+        __asm__("mulu.w %1,%0" : "+d"(hi) : "dmi"((UWORD)m));
+        p = (LONG)(lo + (hi << 16));
+        if (m < 0) p -= d << 16;
+    }
+#else
+    p = (LONG)((ULONG)d * (ULONG)(UWORD)m);
+    if (m < 0) p -= d << 16;
+#endif
+    return (short)(s0 + (p >> 16));
+}
 short cos_a(LONG a);
 LONG sin30(LONG a);                /* 2.30 (error 5e-6): the simulation's heading components */
 LONG cos30(LONG a);

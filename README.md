@@ -75,10 +75,9 @@ Atlantissaver was written by Paul Seibert, &copy; 2026 Desert Palms Software. It
 Atlantissaver is **freeware**. See [LICENSE](LICENSE) for the terms. In short: free to use and to copy
 unchanged, including on Aminet, cover disks and collections; no warranty.
 
-Cross-built on a PC (Windows, with a Linux build environment under WSL) with
-[bebbo's amiga-gcc](https://github.com/bebbo/amiga-gcc) and libnix, vasm, Python tools and
-LHa for UNIX, and tested in [WinUAE](https://www.winuae.net/) on Kickstart 1.3 and 3.1. It has not
-been tested on real hardware. Amiga is a trademark of its respective owner.
+Built with [bebbo's amiga-gcc](https://github.com/bebbo/amiga-gcc) and libnix,
+[amitools](https://github.com/cnvogelg/amitools) and LHa for UNIX, and tested in
+[WinUAE](https://www.winuae.net/). Amiga is a trademark of its respective owner.
 
 ### More from Desert Palms Software
 

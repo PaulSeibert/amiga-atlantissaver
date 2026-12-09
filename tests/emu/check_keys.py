@@ -166,6 +166,8 @@ def main():
             check((polys, verts) in sums(kinds, cr, lods),
                   f"{tag}: {polys} polygons {verts} vertices are not {cr} of {kinds} at LOD {lods}")
             if int(d["full"]):
+                if "textleft" in d:
+                    check(int(d["textleft"]) == 0, f"{tag}: {d['textleft']} text pixels left of x 8 (a line wrapped)")
                 if st["help"]:
                     check(int(d["helptext"]) > 200, f"{tag}: help on but {d['helptext']} text pixels")
                 else:

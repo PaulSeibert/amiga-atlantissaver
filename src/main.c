@@ -30,6 +30,7 @@
 #include <graphics/gfxbase.h>
 #include <graphics/view.h>
 #include <graphics/rastport.h>
+#include <graphics/text.h>
 #ifdef ATL_MEASURE
 #include <exec/ports.h>
 #include <devices/input.h>
@@ -49,6 +50,9 @@
 extern struct ExecBase *SysBase;
 static const char version[] __attribute__((used)) = "$VER: atlantissaver 0.5 (9.12.2026) M5";
 static KeySet ks;                      /* the hotkey settings (keys.c); main's globals below follow them */
+static struct TextFont *ofont;         /* ROM topaz 8 (OpenFont, no diskfont): 8 pixels a character on every
+                                          Kickstart; m5-r2 (A1200, KS3.1) drew GfxBase->DefaultFont wider than that */
+static struct TextAttr otopaz = {(STRPTR)"topaz.font", 8, 0, 0};
 static ULONG help_until, status_until; /* now_ticks() until which the help text / the status line shows */
 #define HELP_TICKS 500                 /* 10 s */
 #define STATUS_TICKS 150               /* 3 s */
@@ -160,6 +164,7 @@ static void close_display(void)
 {
     int i;
     present_end();
+    if (ofont) { CloseFont(ofont); ofont = NULL; }
     k_fill_close();
     if (win) { CloseWindow(win); win = NULL; }
     if (fullscreen || scr) disp_close();
@@ -259,6 +264,7 @@ static void present_begin(SwapLog *lg)
 /* full screen: the help text and the status line, drawn into the hidden buffer after the fills (the OS Text()
    uses the blitter, which k_fill_end has given back); costs nothing while neither is up */
 static struct RastPort orp;
+
 static int overlay_lines(void)
 {
     ULONG now = now_ticks();
@@ -267,28 +273,34 @@ static int overlay_lines(void)
     return (help_until ? KEYS_NHELP : 0) + (status_until ? 1 : 0);
 }
 
+static void overlay_text(int y, const char *s, int n)
+{
+    while (n > 0 && TextLength(&orp, (STRPTR)s, n) > SW - 16)   /* no layer, so no clipping: a line past x 319 */
+        n--;                                                    /* would wrap into the next raster row */
+    Move(&orp, 8, y);
+    Text(&orp, (STRPTR)s, n);
+}
+
 static void overlay(void)
 {
-    int i;
+    int i, lh;
     char buf[48];
     if (!fullscreen || !overlay_lines()) return;
+    if (!ofont) ofont = OpenFont(&otopaz);
     InitRastPort(&orp);
     orp.BitMap = &sbm[back];
-    SetFont(&orp, GfxBase->DefaultFont);
+    SetFont(&orp, ofont ? ofont : GfxBase->DefaultFont);
     SetAPen(&orp, PEN_TEXT); SetBPen(&orp, 0); SetDrMd(&orp, JAM2);
+    lh = orp.TxHeight + 3;
     if (help_until)
         for (i = 0; i < KEYS_NHELP; i++) {
             const char *s = keys_help[i];
             int n = 0;
             while (s[n]) n++;
-            Move(&orp, 8, 24 + i * 11);
-            Text(&orp, (STRPTR)s, n);
+            overlay_text(24 + i * lh, s, n);
         }
-    if (status_until) {                    /* no layer, so no clipping: a line past x 319 wraps into the next row */
-        int n = keys_status(&ks, buf);
-        Move(&orp, 8, 190);
-        Text(&orp, (STRPTR)buf, n > 38 ? 38 : n);
-    }
+    if (status_until)
+        overlay_text(SH - 10, buf, keys_status(&ks, buf));
 }
 
 /* draw the next frame and start showing it; the swap of the frame before ends first (its buffer is this one) */
@@ -947,6 +959,19 @@ static long text_pixels(int y0, int y1)          /* pen 15 (text only: creatures
     return n;
 }
 
+static long text_left(void)           /* pen 15 in the first byte of every row: text starts at x 8, so any pixel
+                                          there is a line that wrapped past x 319 into the next row */
+{
+    UBYTE **pl = (UBYTE **)sbm[back ^ 1].Planes;
+    long n = 0;
+    int y;
+    for (y = 0; y < SH; y++) {
+        UBYTE b = pl[0][y * 40] & pl[1][y * 40] & pl[2][y * 40] & pl[3][y * 40];
+        while (b) { n += b & 1; b >>= 1; }
+    }
+    return n;
+}
+
 static void key_log(int raw, int act)
 {
     int i, shown = 0, live = 0, cop = 0;
@@ -967,9 +992,10 @@ static void key_frame(int nfr, RenderStats *st)
     if (nfr < knext) return;
     if (kstep > 0) {                              /* what the screen showed KSTEP frames after the last key */
         const KeyStep *p = &kscript[kstep - 1];
-        pr("R frame step=%ld creatures=%ld polys=%ld drawn=%ld verts=%ld helptext=%ld statustext=%ld full=%ld ticks=%ld title=%s\n",
+        pr("R frame step=%ld creatures=%ld polys=%ld drawn=%ld verts=%ld helptext=%ld statustext=%ld textleft=%ld full=%ld ticks=%ld title=%s\n",
            (long)(kstep - 1), (long)st->creatures, (long)st->polys, (long)st->drawn, st->verts,
-           fullscreen ? text_pixels(14, 112) : 0L, fullscreen ? text_pixels(178, 200) : 0L, (long)fullscreen, (long)sim.ticks,
+           fullscreen ? text_pixels(14, 112) : 0L, fullscreen ? text_pixels(178, 200) : 0L, fullscreen ? text_left() : 0L,
+           (long)fullscreen, (long)sim.ticks,
            (!fullscreen && win && win->Title) ? (const char *)win->Title : "-");
         if (p->shot) shot(p->shot);
     }

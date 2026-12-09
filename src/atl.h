@@ -19,14 +19,15 @@
  *   v              8.24 speed multiplier (the original's fish->v)
  *   htail, vtail   16.16 degrees (htail in the original's degrees: RRAD = 0.01745 is applied at use)
  *   dtheta         16.16 degrees per ORIGINAL frame (the tail flick amplitude does not shrink at 50 Hz)
- *   loop           16.16 loop_scale of a whale; dpsi: its turn per tick in format A */
+ *   loop           16.16 loop_scale of a whale; dpsi: its turn per tick, signed, in 1/256 of format A */
 typedef struct {
     LONG x, y, z;
     LONG phi, theta, psi;
     LONG v;
     LONG htail, vtail, dtheta;
     LONG loop, dpsi;
-    UBYTE kind, spurt, attack, pad;      /* kind: K_SHARK / K_WHALE / K_DOLPHIN (mesh.h rows) */
+    UBYTE kind, spurt, attack, psif;     /* kind: K_SHARK / K_WHALE / K_DOLPHIN (mesh.h rows);
+                                            psif: the 1/256 fraction of psi (whales: dpsi is in 1/256 A) */
     BYTE sign, pad2[3];
 } Fish;
 

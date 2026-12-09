@@ -16,7 +16,7 @@ typedef struct { unsigned char n; unsigned char pad; unsigned short v[4]; short 
    vertices at gv[first..first+count) */
 typedef struct { unsigned char axis, term; short mult1000; unsigned short first, count; } MeshGroup;
 typedef struct {
-    unsigned short nverts, npolys, ngroups; short bodylen, radius;
+    unsigned short nverts, npolys, ngroups; unsigned short bodylen, radius;   /* the whale is 32957 long: unsigned */
     const MeshVert *verts; const MeshPoly *polys; const MeshGroup *groups; const unsigned short *gv;
 } MeshLod;
 /* END mesh types */

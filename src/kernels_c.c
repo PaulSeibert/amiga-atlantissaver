@@ -88,7 +88,7 @@ void k_deform(const MeshLod *lod, const short *goff, short (*out)[3])
 #endif
 
 /* ---------------------------------------------------------------- filling */
-static UWORD pw[9][2][4];              /* pens 1..8: pattern words per row parity and plane */
+static UWORD pw[16][2][4];             /* pens 0..15: pattern words per row parity and plane */
 
 void k_fill_pen(int pen, int penA, int penB)
 {

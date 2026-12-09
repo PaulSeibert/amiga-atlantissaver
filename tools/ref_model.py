@@ -52,6 +52,13 @@ Differences from the original, all deliberate and listed here:
 4. Float width.  The original uses C float (32 bit) and the C library's sin / cos / atan; this
    model uses doubles.  Agreement to well under a pixel is expected; bit equality with the
    original is not claimed.  The Amiga port is compared against THIS model, not the original.
+
+5. Speed noise (added with the C port).  A shark's v moves in steps of 0.16 / 0.04 per tick and is
+   compared with 1.0, 3.0 and 5.0 and truncated in int(5 * v) for the tail phase.  In double (and
+   float) arithmetic 1.04 - 0.04 is 1.0000000000000002, so whether `v > 1.0` or `int(5 * v) == 8`
+   holds depends on rounding noise that fixed point does not have.  v is therefore rounded to 9
+   decimals after every change and int() adds 1e-6, which gives what the exact decimal arithmetic
+   would give (and what the fixed-point port computes).
 """
 import math
 import sys
@@ -97,7 +104,7 @@ class Fish:
 # ----------------------------------------------------------------------------- deformation
 def htail_step(htail, v, tail_speed_scale, scale=1.0):
     ts = 1.0 if tail_speed_scale == 0.0 else tail_speed_scale
-    return math.fmod(htail - scale * int(5 * ts * v), 360.0)
+    return math.fmod(htail - scale * int(5 * ts * v + 1e-6), 360.0)
 
 
 def shark_segs(htail, v):
@@ -203,6 +210,7 @@ def shark_pilot(f, rng, sharkspeed=SHARKSPEED, scale=1.0):
         if f.v > 1.0 and not f.spurt:
             f.v -= 0.05 * scale
 
+    f.v = round(f.v, 9)                  # see the module docstring, item 5
     k = sharkspeed * scale * f.v
     f.x += k * math.cos(f.psi / RAD) * math.cos(f.theta / RAD)
     f.y += k * math.sin(f.psi / RAD) * math.cos(f.theta / RAD)

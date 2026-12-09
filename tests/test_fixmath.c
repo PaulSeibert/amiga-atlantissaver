@@ -12,7 +12,7 @@ int main(void)
 {
     long i;
     unsigned s = 12345;
-    double worst_sin = 0, worst_atan = 0, worst_hyp = 0;
+    double worst_sin = 0, worst_atan = 0, worst_hyp = 0, worst_s30 = 0;
     for (i = 0; i < 200000; i++) {
         long a;
         double ang, e;
@@ -26,6 +26,20 @@ int main(void)
         CHECK(e < 2.5, "cos_a(%ld) off by %.2f", a, e);
     }
     for (i = 0; i < 200000; i++) {
+        long a;
+        double ang, e;
+        s = s * 1103515245u + 12345u;
+        a = (long)(int)s;
+        ang = (double)(unsigned)(a & (A_TURN - 1)) / (double)A_TURN * 2 * M_PI;
+        e = fabs(sin30((LONG)a) / 1073741824.0 - sin(ang));
+        if (e > worst_s30) worst_s30 = e;
+        CHECK(e < 6e-6, "sin30(%ld) off by %.2e", a, e);
+        e = fabs(cos30((LONG)a) / 1073741824.0 - cos(ang));
+        CHECK(e < 6e-6, "cos30(%ld) off by %.2e", a, e);
+    }
+    CHECK(sin30(0) == 0 && sin30(A_90) == 1073741824L && sin30(-A_90) == -1073741824L && cos30(A_180) == -1073741824L,
+          "sin30 exact points");
+    for (i = 0; i < 200000; i++) {
         long x, y;
         double ref, e, h, hr;
         long got;
@@ -37,12 +51,12 @@ int main(void)
         e = fabs((double)got - ref);
         if (e > A_TURN / 2) e = A_TURN - e;                 /* +-180 degrees wrap */
         if (e > worst_atan) worst_atan = e;
-        CHECK(e < 500, "atan2_a(%ld, %ld) = %ld, want %.0f", y, x, got, ref);
+        CHECK(e < 100, "atan2_a(%ld, %ld) = %ld, want %.0f", y, x, got, ref);
         h = (double)hyp_l((LONG)x, (LONG)y);
         hr = sqrt((double)x * x + (double)y * y);
         e = fabs(h - hr) / hr;
         if (e > worst_hyp && hr > 64) worst_hyp = e;
-        CHECK(hr < 64 || e < 8e-5, "hyp_l(%ld, %ld) = %.0f want %.1f", x, y, h, hr);
+        CHECK(fabs(h - hr) <= 1.0 + hr * 2.5e-5, "hyp_l(%ld, %ld) = %.0f want %.1f", x, y, h, hr);
     }
     CHECK(atan2_a(0, 0) == 0, "atan2(0,0)");
     CHECK(atan2_a(0, 5) == 0, "atan2(0,5)");
@@ -52,8 +66,8 @@ int main(void)
     CHECK(atan2_a(7, 7) > A_45 - 5 && atan2_a(7, 7) < A_45 + 5, "atan2(7,7)");
     CHECK(a_wrap(A_180) == -A_180 && a_wrap(-A_180) == -A_180 && a_wrap(3 * A_90) == -A_90, "a_wrap");
     CHECK(sin_a(0) == 0 && sin_a(A_90) == 16384 && cos_a(0) == 16384, "sin/cos exact points");
-    printf("fixmath: sin worst %.2f (2.14 units), atan2 worst %.0f units (%.5f deg), hyp worst %.2e\n",
-           worst_sin, worst_atan, worst_atan * 360.0 / A_TURN, worst_hyp);
+    printf("fixmath: sin worst %.2f (2.14 units), sin30 worst %.2e, atan2 worst %.0f units (%.5f deg), hyp worst %.2e\n",
+           worst_sin, worst_s30, worst_atan, worst_atan * 360.0 / A_TURN, worst_hyp);
     printf(bad ? "fixmath test FAIL (%d)\n" : "fixmath test PASS\n", bad);
     return bad != 0;
 }

@@ -60,7 +60,7 @@ void k_deform(const MeshLod *lod, const short *goff, short (*out)[3]);
 int k_fill_open(UBYTE **planes, long bpr, int w, int h, int depth, int use_blitter);
 void k_fill_close(void);
 void k_fill_target(UBYTE **planes);           /* the next frame draws into these planes (same size) */
-/* pen 1..8: fill with penA, or a checker of penA / penB (window mode: nearest Workbench pens) */
+/* pen 0..15: fill with penA, or a checker of penA / penB (window mode: nearest Workbench pens) */
 void k_fill_pen(int pen, int penA, int penB);
 /* A frame's fills run between begin and end (the blitter is owned in between; the first begin waits
  * for the clear that started earlier). Both are cheap when no blitter is used. */

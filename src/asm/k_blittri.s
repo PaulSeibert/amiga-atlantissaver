@@ -2,6 +2,8 @@
 ; blit_quad (spike/src/blitfill.s, the reference), with an optional guard band. 68000 only.
 ;
 ; int  k_blit_tri(const short *p0 a0, const short *p1 a1, const short *p2 a2, const ULONG *pen a3)
+; int  k_blit_tri_xy(const short *x a0, const short *y a1, const ULONG *pen a3)   the same triangle
+;                                          given as x[3], y[3] (the renderer's arrays)
 ; void k_blit_init(const BlitCfg *cfg a0)    copy the configuration (blitcfg.h layout); no guard
 ; void k_blit_guard(UBYTE *gscr a0, UWORD *growt a1, long g d0, long gbpr d1)
 ;                                            a scratch plane with a guard band of g pixels on
@@ -41,6 +43,7 @@
 
         section .text,code
         xdef    _k_blit_tri
+        xdef    _k_blit_tri_xy
         xdef    _k_blit_init
         xdef    _k_blit_guard
         xdef    _k_blit_planes
@@ -239,12 +242,27 @@ _k_blit_begin:
         move.l  (sp)+,a5
         rts
 
+_k_blit_tri_xy:
+        movem.l d2-d7/a2-a6,-(sp)
+        lea     kbw,a4
+        move.w  (a0)+,d0                ; x:y longs from the two arrays
+        swap    d0
+        move.w  (a1)+,d0
+        move.w  (a0)+,d1
+        swap    d1
+        move.w  (a1)+,d1
+        move.w  (a0),d2
+        swap    d2
+        move.w  (a1),d2
+        bra.s   kb_entry
+
 _k_blit_tri:
         movem.l d2-d7/a2-a6,-(sp)
         lea     kbw,a4
         move.l  (a0),d0                 ; x:y
         move.l  (a1),d1
         move.l  (a2),d2
+kb_entry:
         move.w  W_G(a4),d3              ; to scratch coordinates
         beq.s   .ng
         GUARD   d0

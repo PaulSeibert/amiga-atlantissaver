@@ -83,4 +83,17 @@ static inline ULONG umod_draw(ULONG x, UWORD n)
 #endif
 }
 
+/* n / d for n >= 0, d > 0 (C truncation): one divs.w when the quotient fits 15 bits, else the C divide */
+static inline LONG udiv_q15(LONG n, short d)
+{
+#ifdef __m68k__
+    if (n < ((LONG)d << 15)) {
+        LONG r = n;
+        __asm__("divu %1,%0" : "+d"(r) : "dmi"(d));
+        return (LONG)(UWORD)r;
+    }
+#endif
+    return n / d;
+}
+
 #endif

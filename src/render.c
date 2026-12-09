@@ -2,6 +2,7 @@
  * "camera and projection"); the object -> camera matrix is Ry(-psi) Rx(theta) Rz(-phi) Rx(pitch) with
  * rows (X, Y, -Z), the translation (y, z, x) in camera units of 16 tank units. */
 #include "render.h"
+#include "imath.h"
 
 #define FOCAL 275
 #define NEAR_MARGIN 8800L      /* tank units: the nearest part of a creature must be this far in front */
@@ -57,7 +58,7 @@ static int visible(const Fish *f, const MeshLod *l0)
         return 0;
     if (y > 2000000L || z > 2000000L)
         return 0;
-    return (y - rad) * FOCAL <= x * 160L && (z - rad) * FOCAL <= x * 100L;
+    return smul32_16(y - rad, FOCAL) <= smul32_16(x, 160) && smul32_16(z - rad, FOCAL) <= smul32_16(x, 100);
 }
 
 void render_project(const Fish *f, const RenderCfg *c, Proj *p)
@@ -74,7 +75,7 @@ void render_project(const Fish *f, const RenderCfg *c, Proj *p)
     if (c->lod >= 0)
         p->lod = c->lod;
     else
-        p->lod = (short)((LONG)l0->bodylen * FOCAL < (LONG)LOD_FAR_PX * x ? 3 : 2);
+        p->lod = (short)((LONG)umul32_16(l0->bodylen, FOCAL) < smul32_16(x, LOD_FAR_PX) ? 3 : 2);
     if (!visible(f, l0))
         return;
     lod = &mesh_lods[f->kind][p->lod];
@@ -107,8 +108,7 @@ void render_project(const Fish *f, const RenderCfg *c, Proj *p)
 /* ---- cull, shade, sort, fill ------------------------------------------------------------------- */
 static short ord[MESH_MAXP];
 static LONG key[MESH_MAXP];
-static UBYTE ppen[MESH_MAXP];
-static short pidx[MESH_MAXP];
+static UWORD info[MESH_MAXP];            /* k_cull: fill pen << 8 | polygon index */
 
 /* the pen of a polygon from d = normal . light (2.14, -16384..16384): ambient 0.1 + diffuse */
 int render_shade_pen(LONG d, int far_set)
@@ -118,31 +118,6 @@ int render_shade_pen(LONG d, int far_set)
     pen = far_set ? (int)(((d << 2) + (d << 1)) >> 14) : (int)(d >> 11);   /* d * steps >> 14 without a 32-bit multiply */
     if (pen >= steps) pen = steps - 1;
     return pen + (far_set ? PEN_FAR : PEN_NEAR);
-}
-
-static int cull_shade(const MeshLod *lod, const Proj *p, int far_set, const UBYTE *penmap)
-{
-    int t, n = 0;
-    short l0 = p->lobj[0], l1 = p->lobj[1], l2 = p->lobj[2];
-    for (t = 0; t < lod->npolys; t++) {
-        const MeshPoly *q = &lod->polys[t];
-        int a = q->v[0], b = q->v[1], cc = q->v[2], pen;
-        LONG cr, d, k;
-        cr = (LONG)(short)(p->sx[b] - p->sx[a]) * (short)(p->sy[cc] - p->sy[a]) -
-             (LONG)(short)(p->sy[b] - p->sy[a]) * (short)(p->sx[cc] - p->sx[a]);
-        if (cr >= 0)
-            continue;                                       /* back face (screen winding, y down) */
-        k = (LONG)p->sz[a] + p->sz[b] + p->sz[cc];
-        if (q->n == 4)
-            k = ((k + p->sz[q->v[3]]) * 3) >> 2;           /* comparable with a triangle's sum (k > 0) */
-        d = ((LONG)q->nx * l0 + (LONG)q->ny * l1 + (LONG)q->nz * l2) >> 14;
-        pen = render_shade_pen(d, far_set);
-        key[n] = k;
-        ppen[n] = penmap[pen];
-        pidx[n] = (short)t;
-        n++;
-    }
-    return n;
 }
 
 static void sort_far_first(int n)
@@ -171,10 +146,10 @@ static int draw_creature(const Fish *f, const RenderCfg *c, RenderStats *st)
     st->creatures++;
     st->polys += lod->npolys;
     st->verts += lod->nverts;
-    n = cull_shade(lod, &p, p.depth > FAR_CUE, c->penmap);
+    n = k_cull(lod, p.sx, p.sy, p.sz, p.lobj, p.depth > FAR_CUE, c->penmap, key, info);
     sort_far_first(n);
     for (i = 0; i < n; i++) {
-        const MeshPoly *q = &lod->polys[pidx[ord[i]]];
+        const MeshPoly *q = &lod->polys[info[ord[i]] & 255];
         short x[4], y[4];
         int k, m = q->n;
         for (k = 0; k < m; k++) {
@@ -182,9 +157,9 @@ static int draw_creature(const Fish *f, const RenderCfg *c, RenderStats *st)
             y[k] = p.sy[q->v[k]];
         }
         if (m == 3)
-            k_fill_tri(x, y, ppen[ord[i]]);
+            k_fill_tri(x, y, info[ord[i]] >> 8);
         else
-            k_fill_quad(x, y, ppen[ord[i]]);
+            k_fill_quad(x, y, info[ord[i]] >> 8);
         st->drawn++;
     }
     return 1;

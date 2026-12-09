@@ -42,6 +42,7 @@ int main(int argc, char **argv)
     for (i = 0; i < 4; i++) planes[i] = mem + i * 8000L;
     render_default_cfg(&cfg, 0);
     deform_init();
+    k_xform_prepare(cfg.focal);                     /* the qs table (ATL_ASM), as main.c does at open */
     k_fill_open(planes, 40, 320, 200, 4, 0);
     for (i = 0; i < 16; i++) k_fill_pen((int)i, (int)i, (int)i);
     pose_init(&sim);

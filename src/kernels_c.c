@@ -26,6 +26,7 @@ extern struct ExecBase *SysBase;
 #endif
 
 int k_skip_fill;
+int k_asm = 1;
 void (*k_trace)(const short *x, const short *y, int pen);   /* debugging: sees every quad */
 long k_fills_blit, k_fills_cpu;
 
@@ -39,9 +40,49 @@ static inline short div_q(LONG n, short d)        /* 32 / 16 -> 16: one divs.w, 
 #endif
 }
 
+#ifdef ATL_ASM
+void k_xform_a(const XformCfg *c, const short (*v)[3], int n, short *sx);
+void k_deform_a(const MeshLod *lod __asm("a0"), const short *goff __asm("a1"), short (*out)[3] __asm("a2"));
+int k_cull_a(const MeshLod *lod, const short *sx, const short *sy, const short *sz, const short *lobj,
+             int far_set, const UBYTE *penmap, LONG *key, UWORD *info);
+#define KQN 16384
+short k_qtab[KQN];                     /* (focal << 16) / Z for 2 focal + 2 <= Z < KQN (k_xform.s) */
+UWORD k_qtab_n;
+static short k_qtab_focal;
+#endif
+
 /* ---------------------------------------------------------------- k_xform */
-#ifndef ATL_ASM_XFORM
+static void k_xform_c(const XformCfg *c, const short (*v)[3], int n, short *sx, short *sy, short *sz);
+
+void k_xform_prepare(short focal)
+{
+#ifdef ATL_ASM
+    LONG fq = (LONG)focal << 16;
+    int z;
+    if (k_qtab_n && k_qtab_focal == focal)
+        return;
+    for (z = (focal << 1) + 2; z < KQN; z++)
+        k_qtab[z] = div_q(fq, (short)z);
+    k_qtab_focal = focal;
+    k_qtab_n = KQN;
+#else
+    (void)focal;
+#endif
+}
+
 void k_xform(const XformCfg *c, const short (*v)[3], int n, short *sx, short *sy, short *sz)
+{
+#ifdef ATL_ASM
+    if (k_asm && sy == sx + MESH_MAXV && sz == sx + 2 * MESH_MAXV) {    /* Proj's arrays */
+        k_xform_prepare(c->focal);
+        k_xform_a(c, v, n, sx);
+        return;
+    }
+#endif
+    k_xform_c(c, v, n, sx, sy, sz);
+}
+
+static void k_xform_c(const XformCfg *c, const short (*v)[3], int n, short *sx, short *sy, short *sz)
 {
     const short m00 = c->m[0][0], m01 = c->m[0][1], m02 = c->m[0][2];
     const short m10 = c->m[1][0], m11 = c->m[1][1], m12 = c->m[1][2];
@@ -70,11 +111,22 @@ void k_xform(const XformCfg *c, const short (*v)[3], int n, short *sx, short *sy
         sz[i] = Z;
     }
 }
-#endif
 
 /* ---------------------------------------------------------------- k_deform */
-#ifndef ATL_ASM_DEFORM
+static void k_deform_c(const MeshLod *lod, const short *goff, short (*out)[3]);
+
 void k_deform(const MeshLod *lod, const short *goff, short (*out)[3])
+{
+#ifdef ATL_ASM
+    if (k_asm) {
+        k_deform_a(lod, goff, out);
+        return;
+    }
+#endif
+    k_deform_c(lod, goff, out);
+}
+
+static void k_deform_c(const MeshLod *lod, const short *goff, short (*out)[3])
 {
     const MeshVert *v = lod->verts;
     int i, g, n = lod->nverts;
@@ -96,17 +148,85 @@ void k_deform(const MeshLod *lod, const short *goff, short (*out)[3])
         }
     }
 }
+
+/* ---------------------------------------------------------------- k_cull */
+static int k_cull_c(const MeshLod *lod, const short *sx, const short *sy, const short *sz, const short *lobj,
+                    int far_set, const UBYTE *penmap, LONG *key, UWORD *info)
+{
+    int t, n = 0, steps = far_set ? 6 : 8;
+    short l0 = lobj[0], l1 = lobj[1], l2 = lobj[2];
+    for (t = 0; t < lod->npolys; t++) {
+        const MeshPoly *q = &lod->polys[t];
+        int a = q->v[0], b = q->v[1], cc = q->v[2], pen;
+        LONG cr, d, k;
+        cr = (LONG)(short)(sx[b] - sx[a]) * (short)(sy[cc] - sy[a]) -
+             (LONG)(short)(sy[b] - sy[a]) * (short)(sx[cc] - sx[a]);
+        if (cr >= 0)
+            continue;                                       /* back face (screen winding, y down) */
+        k = (LONG)sz[a] + sz[b] + sz[cc];
+        if (q->n == 4)
+            k = ((k + sz[q->v[3]]) * 3) >> 2;               /* comparable with a triangle's sum (k > 0) */
+        d = ((LONG)q->nx * l0 + (LONG)q->ny * l1 + (LONG)q->nz * l2) >> 14;
+        if (d < 0) d = 0;                                   /* = render_shade_pen */
+        pen = far_set ? (int)(((d << 2) + (d << 1)) >> 14) : (int)(d >> 11);
+        if (pen >= steps) pen = steps - 1;
+        pen += far_set ? 9 : 1;
+        key[n] = k;
+        info[n] = (UWORD)((penmap[pen] << 8) | t);
+        n++;
+    }
+    return n;
+}
+
+int k_cull(const MeshLod *lod, const short *sx, const short *sy, const short *sz, const short *lobj,
+           int far_set, const UBYTE *penmap, LONG *key, UWORD *info)
+{
+#ifdef ATL_ASM
+    if (k_asm)
+        return k_cull_a(lod, sx, sy, sz, lobj, far_set, penmap, key, info);
 #endif
+    return k_cull_c(lod, sx, sy, sz, lobj, far_set, penmap, key, info);
+}
 
 /* ---------------------------------------------------------------- filling */
 static UWORD pw[16][2][4];             /* pens 0..15: pattern words per row parity and plane */
 
+#if defined(__m68k__) && defined(ATL_ASM)
+static void pen_rec(int pen);
+#endif
+
 void k_fill_pen(int pen, int penA, int penB)
 {
     fr_pens(pw[pen], penA, penB);
+#if defined(__m68k__) && defined(ATL_ASM)
+    pen_rec(pen);
+#endif
 }
 
 #ifdef __m68k__
+#ifdef ATL_ASM
+int k_blit_tri_xy(const short *x __asm("a0"), const short *y __asm("a1"), const ULONG *pen __asm("a3"));
+void k_blit_init(const BlitCfg *cfg __asm("a0"));
+void k_blit_guard(UBYTE *gscr __asm("a0"), UWORD *growt __asm("a1"), long g __asm("d0"), long gbpr __asm("d1"));
+void k_blit_planes(UBYTE **planes __asm("a0"));
+void k_blit_begin(void);
+#define KGUARD 64                      /* guard band of k_blit_tri: clipped triangles stay on the blitter */
+static ULONG krec[16][4];              /* k_blit_tri's pen records (BLTCON0 << 16 | B offset per plane) */
+static UBYTE *g_scr;
+static UWORD *g_rows;
+static long g_size, g_nrows;
+long k_fills_tri;                      /* triangles queued by k_blit_tri */
+
+static void pen_rec(int pen)           /* blit_quad's decision per plane (k_pen_rec, src/asm/kglue.c) */
+{
+    int p;
+    for (p = 0; p < 4; p++) {
+        UWORD w = pw[pen][0][p];
+        krec[pen][p] = w == 0 ? 0x0B0AUL << 16 : w == 0xFFFF ? 0x0BFAUL << 16 :
+                       (0x0FCAUL << 16) | (w == 0xAAAA ? 0 : 40);
+    }
+}
+#endif
 static BlitCfg bc;
 static UBYTE *bl_scr, *bl_pat;
 static UWORD *bl_rows;
@@ -121,6 +241,10 @@ short diag_xy[4][12];
 void k_fill_close(void)
 {
     blit_on = 0;
+#ifdef ATL_ASM
+    if (g_scr) { FreeMem(g_scr, g_size); g_scr = NULL; }
+    if (g_rows) { FreeMem(g_rows, g_nrows * 2); g_rows = NULL; }
+#endif
     if (bl_scr) { FreeMem(bl_scr, bl_size); bl_scr = NULL; }
     if (bl_pat) { FreeMem(bl_pat, bl_size); bl_pat = NULL; }
     if (bl_rows) { FreeMem(bl_rows, bl_nrows * 2); bl_rows = NULL; }
@@ -163,6 +287,22 @@ int k_fill_open(UBYTE **planes, long bpr, int w, int h, int depth, int use_blitt
     bc.custom = (UBYTE *)0xDFF000; bc.rowtab = bl_rows;
     bc.bpr = bpr; bc.w = w; bc.h = h; bc.depth = 4; bc.flags = 0; bc.waits = 0;
     blit_on = 1;
+#ifdef ATL_ASM
+    k_blit_init(&bc);
+    if (bpr == 40) {                                    /* the guard band (full screen) */
+        long gbpr = (((long)w + 2 * KGUARD + 15) >> 4) * 2;
+        g_nrows = (long)h + 2 * KGUARD + 1;
+        g_size = g_nrows * gbpr;
+        if (g_size <= 65535L && (g_scr = (UBYTE *)AllocMem(g_size, MEMF_CHIP | MEMF_CLEAR)) &&
+            (g_rows = (UWORD *)AllocMem(g_nrows * 2, MEMF_PUBLIC))) {
+            for (y = 0; y < g_nrows; y++)
+                g_rows[y] = (UWORD)(y * gbpr);
+            k_blit_guard(g_scr, g_rows, KGUARD, gbpr);
+        }
+    }
+    for (p = 0; p < 16; p++)
+        pen_rec(p);
+#endif
     return 1;
 }
 
@@ -176,6 +316,10 @@ void k_fill_target(UBYTE **planes)
         cur_planes[p] = planes[p];
         bc.planes[p] = planes[p];
     }
+#ifdef ATL_ASM
+    if (blit_on)
+        k_blit_planes(planes);
+#endif
 }
 
 void k_fill_begin(void)
@@ -186,6 +330,9 @@ void k_fill_begin(void)
         OwnBlitter();
         wait_blit();
         blit_owned = 1;
+#ifdef ATL_ASM
+        k_blit_begin();
+#endif
     } else
         wait_blit();                       /* the clear started earlier must be done */
 }
@@ -204,6 +351,8 @@ void k_clear(UBYTE *mem, long bytes)
     BltClear(mem, bytes, 0);
 }
 
+static void fill_cpu(const short *x, const short *y, int pen);
+
 void k_fill_quad(const short *x, const short *y, int pen)
 {
     if (k_trace)
@@ -217,6 +366,11 @@ void k_fill_quad(const short *x, const short *y, int pen)
             return;
         }
     }
+    fill_cpu(x, y, pen);
+}
+
+static void fill_cpu(const short *x, const short *y, int pen)
+{
     if (blit_pending) {                               /* painter order: the blits so far first */
         wait_blit();
         blit_pending = 0;
@@ -285,6 +439,17 @@ void k_fill_tri(const short *x, const short *y, int pen)
 {
     short qx[4], qy[4];
     int t = 0, i, k = 0;
+#if defined(__m68k__) && defined(ATL_ASM)
+    int cpu = 0;
+    if (k_asm && blit_on && blit_owned && !k_trace && !k_skip_fill) {
+        if (!k_blit_tri_xy(x, y, krec[pen])) {          /* 0: queued (or nothing on the screen) */
+            blit_pending = 1;
+            k_fills_tri++;
+            return;
+        }
+        cpu = 1;                                        /* declined: the CPU filler, as blit_quad would */
+    }
+#endif
     if (y[1] < y[t]) t = 1;
     if (y[2] < y[t]) t = 2;
     for (i = 0; i < 3; i++) {
@@ -293,5 +458,11 @@ void k_fill_tri(const short *x, const short *y, int pen)
         qx[k] = x[j]; qy[k] = y[j]; k++;
         if (!i) { qx[k] = x[j]; qy[k] = y[j]; k++; }
     }
+#if defined(__m68k__) && defined(ATL_ASM)
+    if (cpu) {
+        fill_cpu(qx, qy, pen);
+        return;
+    }
+#endif
     k_fill_quad(qx, qy, pen);
 }

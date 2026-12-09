@@ -3,9 +3,11 @@
  * THE KERNEL BOUNDARY.  An assembly version replaces a kernel by providing the same symbol with the
  * same arguments (the m68k prototypes below carry __asm register hints so the C caller loads the
  * registers the assembly expects) and the same results bit for bit; tests/test_kernels.c and
- * tests/run_kernel_test.sh prove that for the C reference and, built the same way under vamos, for an
- * assembly version.  Nothing else in the renderer needs to change.  Define ATL_ASM_XFORM,
- * ATL_ASM_DEFORM or ATL_ASM_FILL in the build to leave out the C reference of that kernel.
+ * tests/run_kasm_test.sh (vamos fuzz) and tests/run_vamos_report_test.sh (REPORT with ATL_ASM) prove the
+ * assembly versions bit for bit.  Built with ATL_ASM (the Amiga program), k_xform, k_deform and k_cull
+ * call the 68000 kernels (src/k_xform.s, k_deform.s, k_cull.s) and triangles go to k_blit_tri
+ * (src/asm/k_blittri.s) with a guard band; `k_asm = 0` (option NOKERNEL) selects the C references at
+ * run time. The host build has only the C references.
  *
  *   k_xform   transform + project the vertices of one creature       (176 us per vertex in C, M0)
  *   k_deform  apply the swim group offsets to the rest pose           (~32 us per mutable vertex, M0)
@@ -46,12 +48,24 @@ typedef struct {
  * sx, sy fit a short. */
 void k_xform(const XformCfg *c, const short (*v)[3], int n, short *sx, short *sy, short *sz);
 
+void k_xform_prepare(short focal);    /* ATL_ASM: the qs table for this focal (0.35 s once); host: nothing */
+extern int k_asm;                      /* 1: assembly kernels (ATL_ASM builds), 0: C references (NOKERNEL) */
+
 /* ---------------------------------------------------------------- deformation */
 /* out[i] = lod->verts[i] for i in 0 .. lod->nverts - 1, then for every group g, every vertex j of the
  * group (lod->gv[first .. first + count)): out[j][axis] += goff[g] (a short: the offset in world
  * units, multiplier and scale already applied by deform.c). The result is a short, wrapping like
  * the C `+=` would not; deform.c guarantees |value| < 32768. */
 void k_deform(const MeshLod *lod, const short *goff, short (*out)[3]);
+
+/* ---------------------------------------------------------------- cull, shade, depth key */
+/* For each polygon t of the LOD (vertices a, b, c = v[0..2]) whose screen cross product
+ *     (sx_b - sx_a)(sy_c - sy_a) - (sy_b - sy_a)(sx_c - sx_a)       (16-bit differences, long products)
+ * is negative (front face, y down): key[n] = sz_a + sz_b + sz_c (long; a quad: ((key + sz_d) * 3) >> 2),
+ * info[n] = penmap[pen] << 8 | t with pen = render_shade_pen((nx l0 + ny l1 + nz l2) >> 14, far_set);
+ * n++. Returns n. (Moved here from render.c's cull_shade, same arithmetic.) */
+int k_cull(const MeshLod *lod, const short *sx, const short *sy, const short *sz, const short *lobj,
+           int far_set, const UBYTE *penmap, LONG *key, UWORD *info);
 
 /* ---------------------------------------------------------------- filling */
 /* Set-up of the fill state for the bitmap being drawn. planes: depth plane pointers; w, h in pixels;

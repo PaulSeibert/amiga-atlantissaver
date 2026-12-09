@@ -2,7 +2,10 @@
  * the Amiga: Intuition window, F for a full-screen 320x200x4 double-buffered screen with an OS
  * UCopList water gradient, blitter fill. V33 APIs only, 68000, no FPU (SPEC 3, 5).
  *
- *   atlantissaver [FULL] [NOBLIT] [SEED n] [LOD n]    the scene
+ *   atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n]    the scene
+ *                             SCENE 3 (default, D1): one shark (the original's -num_sharks 1), the dolphin
+ *                             and the mother whale; 5: three sharks too; 7: four sharks and the baby.
+ *                             NOKERNEL: the C reference kernels instead of the 68000 ones
  *   atlantissaver REPORT      deterministic self-test text (report.c), Work:atl-report-KK.txt
  *   atlantissaver BENCH       renderer timing, Work:atl-bench-KK.txt
  *   atlantissaver FLICKER     swap timing in full screen, Work:atl-flicker-KK.txt
@@ -32,7 +35,8 @@
 extern struct ExecBase *SysBase;
 static const char version[] __attribute__((used)) = "$VER: atlantissaver 0.2 (9.12.2026) M2";
 
-static int fullscreen, noblit, seed = 1, lodarg = -1, paused, demo;
+static int fullscreen, noblit, seed = 1, lodarg = -1, paused, demo, scene_n = 3;
+#define CATCHUP 8                      /* sim ticks per frame at most: 100 percent real time down to 6.25 fps */
 static Sim sim;
 static RenderCfg cfg;
 static UWORD pal[16];
@@ -64,10 +68,24 @@ static void pose_step(Sim *s, int frame)
     s->f[F_SHARK0].vtail = ((frame & 31) < 16 ? 20000L : -20000L);
 }
 
+/* the scene: creatures simulated (sim_init_scene) and drawn (cfg.shown) */
+static void scene_sim(Sim *s, int n, ULONG sd)
+{
+    if (n >= 7) sim_init_scene(s, sd, 4, 1);
+    else sim_init_scene(s, sd, n >= 5 ? 3 : 1, 0);
+}
+
+static void scene_show(RenderCfg *c, int n)
+{
+    int i;
+    for (i = 0; i < NFISH; i++)
+        c->shown[i] = (UBYTE)(n >= 7 || (n >= 5 ? i != F_SHARK0 + 3 && i != F_BABY : i == F_SHARK0 || i == F_DOLPHIN || i == F_MOM));
+}
+
 static void init_scene(void)
 {
     if (demo) { pose_init(&sim); pose_step(&sim, 0); }
-    else sim_init(&sim, (ULONG)seed);
+    else scene_sim(&sim, scene_n, (ULONG)seed);
     deform_init();
 }
 
@@ -114,6 +132,7 @@ static int open_display(void)
     int i;
     wbw = wbh = 0;
     render_default_cfg(&cfg, 0);
+    if (!demo) scene_show(&cfg, scene_n);
     if (lodarg >= 0) cfg.lod = (short)lodarg;
     render_palette(pal);
     if (!fullscreen) {
@@ -156,6 +175,7 @@ static int open_display(void)
             if (i == 0) SetAPen(&wrp, pa);
         }
         k_fill_open(wplanes, wbm.BytesPerRow, wbw, wbh, wdepth, 0);
+        k_xform_prepare(cfg.focal);
     } else {
         struct Screen *s;
         int wh;
@@ -173,6 +193,7 @@ static int open_display(void)
         SetPointer(win, chipmem + 2, 1, 16, 0, 0);            /* blank pointer */
         for (i = 0; i < 16; i++) k_fill_pen(i, i, i);
         fill_blit = k_fill_open((UBYTE **)sbm[back].Planes, SW / 8, SW, SH, 4, !noblit);
+        k_xform_prepare(cfg.focal);
     }
     return 1;
 }
@@ -248,11 +269,11 @@ static int run(void)
         }
         now = now_ticks();
         dt = (int)(now - last);
-        if (dt < 0 || dt > 25) dt = 1;
+        if (dt < 0 || dt > 50) dt = 1;
         last = now;
         if (!paused) {
             if (demo) { fr++; pose_step(&sim, fr); }
-            else for (k = 0; k < dt && k < 5; k++) sim_tick(&sim);   /* catch up, at most 5 ticks per frame */
+            else for (k = 0; k < dt && k < CATCHUP; k++) sim_tick(&sim);   /* catch up, at most CATCHUP ticks per frame */
         }
         draw_frame(&st, NULL);
         frames++;
@@ -363,18 +384,19 @@ static int do_bench(void)
 {
     static const struct { const char *nm; int lod; int blit; } cases[] = {
         {"L2 blitter", 2, 1}, {"L2 CPU fill", 2, 0}, {"L1 blitter", 1, 1}, {"L0 blitter", 0, 1},
-        {"L3 blitter", 3, 1}, {"auto blitter", -1, 1},
+        {"L3 blitter", 3, 1}, {"auto blitter", -1, 1}, {"L2 blitter, C kernels (NOKERNEL)", 2, 1},
     };
     RenderStats st;
-    int c, i, sub;
+    int c, i, sub, asm_arg = k_asm;
     long t, tsim;
     ULONG t0;
     UBYTE *mem = (UBYTE *)AllocMem(4 * PLSZ, MEMF_CHIP | MEMF_CLEAR);
     if (!mem) return 20;
     for (i = 0; i < 4; i++) bplanes[i] = mem + i * PLSZ;
     out_open("bench");
-    pr("atlantissaver BENCH, Kickstart %s, %d frames per timing, 3 creatures (shark, dolphin, mother whale) in view\n",
-       kk, (long)BN);
+    k_xform_prepare(275);
+    pr("atlantissaver BENCH, Kickstart %s, %d frames per timing, 3 creatures (shark, dolphin, mother whale) in view, kernels %s\n",
+       kk, (long)BN, k_asm ? "68000" : "C (NOKERNEL)");
     pr("sim: ");
     pose_init(&sim);
     sim_init(&sim, 1);
@@ -382,6 +404,15 @@ static int do_bench(void)
     for (i = 0; i < 500; i++) sim_tick(&sim);
     tsim = tdiff(t0);
     pr("500 ticks of all 7 creatures: %ld ticks = %q us per tick\n", tsim, tsim * 400L);
+    pr("R simtick scene=7 us=%ld\n", tsim * 40L);
+    for (c = 3; c <= 5; c += 2) {
+        scene_sim(&sim, c, 1);
+        t0 = now_ticks();
+        for (i = 0; i < 500; i++) sim_tick(&sim);
+        tsim = tdiff(t0);
+        pr("   scene %ld: 500 ticks in %ld ticks = %q us per tick\n", (long)c, tsim, tsim * 400L);
+        pr("R simtick scene=%ld us=%ld\n", (long)c, tsim * 40L);
+    }
     {   /* what a tick is made of: 400 calls each of the fixed-point helpers (us per call) */
         long acc = 0;
         t0 = now_ticks();
@@ -394,7 +425,8 @@ static int do_bench(void)
         for (i = 0; i < 400; i++) acc += sin30(i * 1000003L) + cos30(i * 999983L);
         pr("sin30+cos30 %q us per call pair (checksum %ld)\n", tdiff(t0) * 500L, acc);
     }
-    for (c = 0; c < 6; c++) {
+    for (c = 0; c < 7; c++) {
+        if (c == 6) k_asm = 0;                                        /* the L2 blitter case again, C kernels */
         render_default_cfg(&cfg, 0);
         cfg.lod = (short)cases[c].lod;
         pose_init(&sim);
@@ -406,6 +438,8 @@ static int do_bench(void)
         pr("%s: %ld frames in %ld ticks = %q fps; %d creatures, %d polygons, %d filled, %ld vertices per frame\n",
            cases[c].nm, (long)BN, t, fps10(t, BN), (long)st.creatures, (long)st.polys, (long)st.drawn, st.verts);
         pr("   ticks per 20 frames: %ld\n", t * 20 / BN);
+        pr("R render case=%ld lod=%ld asm=%ld ticks=%ld frames=%ld drawn=%ld\n", (long)c, (long)cases[c].lod, (long)k_asm, t, (long)BN,
+           (long)st.drawn);
         if (c == 0) {
             long tp = time_frames(2, &st), tn = time_frames(1, &st), tc = time_frames(3, &st);
             long ms = 1;
@@ -417,13 +451,18 @@ static int do_bench(void)
         }
         k_fill_close();
     }
+    k_asm = asm_arg;
     pr("kernel counters: blitter polygons %ld, CPU polygons %ld\n", k_fills_blit, k_fills_cpu);
-    {   /* the real loop: seeded simulation in 1/50 s ticks (catch-up capped at 5 per frame) + draw, as run() */
-        int fr, simticks = 0, wanted = 0;
+    for (sub = 0; sub < 7; sub++) {   /* the real loop: seeded simulation in 1/50 s ticks (catch-up capped at CATCHUP) + draw, as run() */
+        static const int sc[7] = {3, 3, 3, 5, 5, 7, 7};
+        int fr, simticks = 0, wanted = 0, sn = sc[sub];
         long drawn = 0;
         ULONG last, t1;
+        if (sub == 1 || sub == 4 || sub == 6) k_asm = 0;               /* the same scene with the C kernels */
+        else k_asm = asm_arg;
         render_default_cfg(&cfg, 0);
-        sim_init(&sim, 1);
+        scene_show(&cfg, sn);
+        scene_sim(&sim, sn, sub == 2 ? 2 : 1);
         deform_init();
         fill_blit = k_fill_open(bplanes, SW / 8, SW, SH, 4, 1);
         for (i = 0; i < 16; i++) k_fill_pen(i, i, i);
@@ -434,7 +473,7 @@ static int do_bench(void)
             if (dt < 0 || dt > 25) dt = 1;
             last = now;
             wanted += dt;
-            for (k = 0; k < dt && k < 5; k++) { sim_tick(&sim); simticks++; }
+            for (k = 0; k < dt && k < CATCHUP; k++) { sim_tick(&sim); simticks++; }
             k_clear(bplanes[0], 4 * PLSZ);
             k_fill_begin();
             render_frame(&sim, &cfg, &st);
@@ -443,11 +482,14 @@ static int do_bench(void)
         }
         WaitBlit();
         t1 = now_ticks();
-        pr("real loop, seed 1: 60 frames in %ld ticks = %q fps; %ld sim ticks run of %ld due (%ld percent of real time); %ld polygons drawn per frame\n",
-           (long)(t1 - t0), fps10((long)(t1 - t0), 60), (long)simticks, (long)wanted,
-           wanted ? (long)simticks * 100 / wanted : 0L, drawn / 60);
+        pr("real loop, scene %ld, seed %ld, kernels %s: 60 frames in %ld ticks = %q fps; %ld sim ticks run of %ld due (%ld percent of real time); %ld polygons drawn per frame\n",
+           (long)sn, (long)(sub == 2 ? 2 : 1), k_asm ? "68000" : "C", (long)(t1 - t0), fps10((long)(t1 - t0), 60), (long)simticks,
+           (long)wanted, wanted ? (long)simticks * 100 / wanted : 0L, drawn / 60);
+        pr("R realloop scene=%ld asm=%ld ticks=%ld frames=60 sim=%ld due=%ld drawn=%ld\n", (long)sn, (long)k_asm, (long)(t1 - t0),
+           (long)simticks, (long)wanted, drawn / 60);
         k_fill_close();
     }
+    k_asm = asm_arg;
     out_close();
     FreeMem(mem, 4 * PLSZ);
     return 0;
@@ -515,7 +557,7 @@ static int do_shots(void)
     for (m = 0; m < 3; m++) {
         fullscreen = (m != 0);
         init_scene();
-        if (m == 2) { demo = 0; sim_init(&sim, (ULONG)seed); }
+        if (m == 2) { demo = 0; scene_sim(&sim, scene_n, (ULONG)seed); }
         if (!open_display()) { close_display(); continue; }
         if (fullscreen) k_fill_target((UBYTE **)sbm[back].Planes);
         for (i = 0; i < 30; i++) {
@@ -574,13 +616,15 @@ int main(int argc, char **argv)
         else if (arg_is(a, "FILLDIAG")) cmd = 6;
         else if (arg_is(a, "FULL")) fullscreen = 1;
         else if (arg_is(a, "NOBLIT")) noblit = 1;
+        else if (arg_is(a, "NOKERNEL")) k_asm = 0;
+        else if (arg_is(a, "SCENE") && i + 1 < argc) scene_n = (int)arg_num(argv[++i]);
         else if (arg_is(a, "DEMO")) demo = 1;
         else if (arg_is(a, "SEED") && i + 1 < argc) seed = (int)arg_num(argv[++i]);
         else if (arg_is(a, "LOD") && i + 1 < argc) lodarg = (int)arg_num(argv[++i]);
         else {
             Write(Output(), "Atlantissaver 0.2 (c) 2026 Desert Palms Software. Freeware.\n"
-                  "Usage: atlantissaver [FULL] [NOBLIT] [SEED n] [LOD n] | REPORT | BENCH | FLICKER\n"
-                  "Keys: F full screen, Space pause, Esc or Q quit\n", 160);
+                  "Usage: atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 3|5|7] [SEED n] [LOD n] | REPORT | BENCH | FLICKER\n"
+                  "Keys: F full screen, Space pause, Esc or Q quit\n", 187);
             libs_close();
             return 5;
         }

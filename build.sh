@@ -11,7 +11,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
 tools/gen-build.sh >/dev/null
-[ -f art/icon.txt ] && python3 tools/mkicon.py art/icon.txt build/atlantissaver.info 8192
+# shellcheck disable=SC2046
+[ -f art/icon.txt ] && python3 tools/mkicon.py $(tools/icon-args.sh) art/icon.txt build/atlantissaver.info 8192
 SEQ=${ATL_SEQ:-REPORT BENCH FLICKER SHOTS KEYS}
 : > build/startup-sequence
 for s in $SEQ; do echo "atlantissaver $s" >> build/startup-sequence; done

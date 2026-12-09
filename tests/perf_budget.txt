@@ -1,0 +1,9 @@
+# tests/run_perf_test.sh: piece reps max_us_per_rep  (68000 cycles under vamos / 7.09379 MHz, assembly kernels)
+# pieces: tests/prof/prof.c. Each budget is the measured value plus about 3 percent; a change that earns a lower
+# budget lowers it in the same commit (the test is red on the code before).
+atan2    400  462     # atan2_a, one call (WinUAE BENCH 800 us includes its loop: i * 7919 is a __mulsi3)
+hyp      400  484     # hyp_l, one call
+tick3    100  3830    # one 1/50 s tick of the D1 scene (shark, dolphin, mother whale)
+project  20   29200   # render_project of the three posed creatures at L2 (offsets, deform, matrices, transform)
+offsets  20   7100    # deform_offsets, the three creatures
+nofill   10   58600   # render_frame without fills (project, cull, shade, sort, draw loop)

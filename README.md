@@ -70,8 +70,25 @@ Atlantissaver.readme  Aminet readme (draft)
 
 ## Credits and license
 
-Freeware by Desert Palms Software. Based on the xscreensaver "atlantis" hack: see
-[LICENSE](LICENSE) for the original notices, which must stay with every copy.
+Atlantissaver was written by Paul Seibert, &copy; 2026 Desert Palms Software. It is the sibling of [Rubiksaver](https://github.com/PaulSeibert/amiga-rubik-screensaver), the self-scrambling cube, and like it is based on an xscreensaver hack: see [LICENSE](LICENSE) for the original notices, which must stay with every copy.
+
+Atlantissaver is **freeware**. See [LICENSE](LICENSE) for the terms. In short: free to use and to copy
+unchanged, including on Aminet, cover disks and collections; no warranty.
+
+Cross-built on a PC (Windows, with a Linux build environment under WSL) with
+[bebbo's amiga-gcc](https://github.com/bebbo/amiga-gcc) and libnix, vasm, Python tools and
+LHa for UNIX, and tested in [WinUAE](https://www.winuae.net/) on Kickstart 1.3 and 3.1. It has not
+been tested on real hardware. Amiga is a trademark of its respective owner.
+
+### More from Desert Palms Software
+
+- [Oasis](https://github.com/PaulSeibert/amiga-oasis) - two-pane file manager (Aminet `util/dir/oasisfm`)
+- [SysMon](https://github.com/PaulSeibert/amiga-sysmon) - live system monitor (Aminet `util/moni/sysmon-dps`)
+- [Dowser](https://github.com/PaulSeibert/amiga-dowser) - disk inspector and rescue tool (Aminet `disk/salv/dowser`)
+- [Rubiksaver](https://github.com/PaulSeibert/amiga-rubik-screensaver) - self-scrambling cube screensaver (Aminet `util/blank/rubiksaver`)
+- [Saddle](https://github.com/PaulSeibert/amiga-saddle) - rotating wireframe saddle demo (Aminet `demo/misc/saddle`)
+
+Everything above is freeware for the classic Amiga, Kickstart 1.3 and up.
 
 <p align="center">
   <img src="docs/media/dps_logo_amiga.png" alt="Desert Palms Software" width="144">

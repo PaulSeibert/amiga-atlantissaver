@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
 """Write a Workbench 1.x icon (.info) from ASCII art: a tool, drawer or project icon.
 
-Usage: mkicon.py [--drawer | --project DEFAULTTOOL] ART.txt OUT.info [STACK]
+Usage: mkicon.py [--drawer | --disk | --project DEFAULTTOOL] [--tooltype TEXT ...] [--pos X Y] [--window L T W H]
+                 ART.txt OUT.info [STACK]
   (default)   tool icon (WBTOOL), STACK = stack size for the program (default 4096)
   --drawer    drawer icon (WBDRAWER), with DrawerData for the drawer's window
+  --disk      disk icon (WBDISK, the file Disk.info in a volume's root), with DrawerData
+  --pos       the icon's place (CurrentX, CurrentY) instead of "let Workbench place it" (only the local Workbench tests set it)
+  --window    the drawer window's left, top, width, height (default 40 30 320 110)
   --project   project icon (WBPROJECT) opened with DEFAULTTOOL, e.g. SYS:Utilities/More
+  --tooltype  one tool type line such as PREFS=Work:x.prefs (repeat the option for more)
 ART.txt: equal-length rows; lines starting with '#' and blank lines are ignored.
 Pixel key, 1.3 Workbench palette: . blue (0)  W white (1)  K black (2)  O orange (3).
 
 File layout: DiskObject (78 bytes) [+ DrawerData (56)] + Image header (20) + planes
-[+ DefaultTool string as ULONG length incl. NUL, then the bytes].
+[+ DefaultTool string as ULONG length incl. NUL, then the bytes]
+[+ ToolTypes: ULONG (count + 1) * 4, then every string as ULONG length incl. NUL and the bytes].
 """
 import argparse
 import struct
 
 PEN = {".": 0, "W": 1, "K": 2, "O": 3}
-WBDRAWER, WBTOOL, WBPROJECT = 2, 3, 4
+WBDISK, WBDRAWER, WBTOOL, WBPROJECT = 1, 2, 3, 4
 NO_ICON_POSITION = 0x80000000
 GADGIMAGE, RELVERIFY_GADGIMMEDIATE, BOOLGADGET = 0x0004, 0x0003, 0x0001
 
@@ -54,7 +60,7 @@ def drawerdata(left=40, top=30, width=320, height=110):
     return nw + struct.pack(">ii", 0, 0)                     # dd_CurrentX/Y: scroll position
 
 
-def icon(art, kind=WBTOOL, stack=4096, deftool=None):
+def icon(art, kind=WBTOOL, stack=4096, deftool=None, tooltypes=(), pos=None, window=None):
     w, h = len(art[0]), len(art)
     gadget = struct.pack(">IhhhhHHHIIIiIHI",
                          0, 0, 0, w, h,                      # NextGadget, Left, Top, Width, Height
@@ -64,19 +70,24 @@ def icon(art, kind=WBTOOL, stack=4096, deftool=None):
     assert len(gadget) == 44
     disk = struct.pack(">HH", 0xE310, 1) + gadget + struct.pack(
         ">BBIIIIIII", kind, 0,
-        1 if deftool else 0, 0,                              # DefaultTool (non-NULL = string follows), ToolTypes
-        NO_ICON_POSITION, NO_ICON_POSITION,                  # CurrentX, CurrentY: let Workbench place it
-        1 if kind == WBDRAWER else 0, 0,                     # DrawerData (non-NULL = follows), ToolWindow
-        0 if kind == WBDRAWER else stack)                    # StackSize (projects: for their tool)
+        1 if deftool else 0, 1 if tooltypes else 0,          # DefaultTool, ToolTypes (non-NULL = the array follows)
+        pos[0] if pos else NO_ICON_POSITION, pos[1] if pos else NO_ICON_POSITION,   # CurrentX, CurrentY: None = let Workbench place it
+        1 if kind in (WBDRAWER, WBDISK) else 0, 0,                     # DrawerData (non-NULL = follows), ToolWindow
+        0 if kind in (WBDRAWER, WBDISK) else stack)                    # StackSize (projects: for their tool)
     assert len(disk) == 78
-    if kind == WBDRAWER:
-        disk += drawerdata()
+    if kind in (WBDRAWER, WBDISK):
+        disk += drawerdata(*(window or (40, 30, 320, 110)))
     image = struct.pack(">hhhhhIBBI", 0, 0, w, h, 2, 1, 0b11, 0, 0)  # 2 planes, PlanePick 3
     assert len(image) == 20
     out = disk + image + planes(art)
     if deftool:
         s = deftool.encode("latin-1") + b"\0"
         out += struct.pack(">I", len(s)) + s
+    if tooltypes:
+        out += struct.pack(">I", (len(tooltypes) + 1) * 4)
+        for t in tooltypes:
+            s = t.encode("latin-1") + b"\0"
+            out += struct.pack(">I", len(s)) + s
     return out
 
 
@@ -84,14 +95,18 @@ def main():
     ap = argparse.ArgumentParser(description="Write a Workbench 1.x .info file from ASCII art.")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--drawer", action="store_true", help="drawer icon")
+    g.add_argument("--disk", action="store_true", help="disk icon (Disk.info)")
     g.add_argument("--project", metavar="DEFAULTTOOL", help="project icon opened with DEFAULTTOOL")
+    ap.add_argument("--tooltype", action="append", default=[], metavar="TEXT", help="a tool type line (repeatable)")
+    ap.add_argument("--pos", nargs=2, type=int, metavar=("X", "Y"), help="icon position (default: Workbench places it)")
+    ap.add_argument("--window", nargs=4, type=int, metavar=("L", "T", "W", "H"), help="drawer window geometry")
     ap.add_argument("art")
     ap.add_argument("out")
     ap.add_argument("stack", nargs="?", type=int, default=4096)
     a = ap.parse_args()
-    kind = WBDRAWER if a.drawer else WBPROJECT if a.project else WBTOOL
+    kind = WBDRAWER if a.drawer else WBDISK if a.disk else WBPROJECT if a.project else WBTOOL
     with open(a.out, "wb") as f:
-        f.write(icon(load_art(a.art), kind, a.stack, a.project))
+        f.write(icon(load_art(a.art), kind, a.stack, a.project, a.tooltype, a.pos, a.window))
 
 
 if __name__ == "__main__":

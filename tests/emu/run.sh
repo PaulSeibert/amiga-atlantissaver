@@ -1,11 +1,11 @@
 #!/bin/bash
 # Build the boot disk and run it on WinUAE, one machine at a time, each under the shared emulator lock:
-#   tests/emu/run.sh [k13] [k31]        (default both; ATL_EMU_LOCK defaults to ~/claude-tmp/emu.lock)
+#   tests/emu/run.sh [k13] [k31]        (default both; ATL_EMU_LOCK must name the shared emulator lock file)
 # Results: build/emu/<tag>/atl-{report,bench,flicker}-<tag>.txt and shot-*.png.
 # ATL_SEQ="REPORT BENCH" limits what the disk runs (default REPORT BENCH FLICKER SHOTS, then DONE).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-LOCK=${ATL_EMU_LOCK:-$HOME/claude-tmp/emu.lock}
+LOCK=${ATL_EMU_LOCK:?set ATL_EMU_LOCK to the shared emulator lock file}
 mkdir -p build/emu "$(dirname "$LOCK")"
 cp tests/emu/presets/atl-m2-k13.uae tests/emu/presets/atl-m2-k31.uae /mnt/j/amiga/presets/
 W='\\wsl.localhost\Ubuntu-24.04'$(pwd -P | tr '/' '\\')

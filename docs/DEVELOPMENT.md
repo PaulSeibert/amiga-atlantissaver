@@ -86,7 +86,7 @@ Source: `hacks/glx/shark.c`, `whale.c`, `dolphin.c`, `swim.c`, `atlantis.c`, `at
 All host tests: `tests/run-all-host.sh` (gcc and Python 3 with PIL for the PNGs; the mesh test needs
 the original sources once, `tools/fetch-original.sh`, or `ATL_SRC`; the fill test needs Docker for
 vamos, `SKIP_DOCKER=1` skips it). Time on WSL with a warm cache: **mesh 3 s, refmodel 0 s, core 4 s,
-model 4 s, render 3 s, report 2 s: about 20 s**, plus the vamos fill test.
+model 3 s, render 2 s, report 1 s, vamos report 9 s, vamos fill 34 s: about 65 s** from a clean clone (the mesh test downloads the originals once: 11 s).
 
 | Test | What it proves |
 |---|---|
@@ -105,7 +105,7 @@ would too). The dolphin and the whales have no decisions and are compared over 8
 ## Emulator tests (boot disk, `tests/emu/`)
 
 `tests/emu/run.sh [k13] [k31]` builds `build/atl-m2.adf` (our program and a startup sequence only) and
-runs it in its own WinUAE per Kickstart under the shared lock (`~/claude-tmp/emu.lock`): `REPORT`,
+runs it in its own WinUAE per Kickstart under the shared lock (`ATL_EMU_LOCK`, a file path that every emulator job of the machine uses): `REPORT`,
 `BENCH`, `FLICKER`, `SHOTS`, then the done marker. Results land in `build/emu/<tag>/`
 (`atl-report-<tag>.txt`, `atl-bench-<tag>.txt`, `atl-flicker-<tag>.txt`, `shot-*.png`).
 `ATL_REPORT_FILE=build/emu/k13/atl-report-k13.txt tests/run_report_test.sh` diffs the REPORT

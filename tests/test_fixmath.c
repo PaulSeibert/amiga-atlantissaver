@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "fixmath.h"
+#include "fixmath_m4.c"
 
 static int bad;
 #define CHECK(c, ...) do { if (!(c)) { bad++; if (bad < 20) { printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } } while (0)
@@ -57,6 +58,32 @@ int main(void)
         e = fabs(h - hr) / hr;
         if (e > worst_hyp && hr > 64) worst_hyp = e;
         CHECK(fabs(h - hr) <= 1.0 + hr * 2.5e-5, "hyp_l(%ld, %ld) = %.0f want %.1f", x, y, h, hr);
+    }
+    {   /* M5: atan2_a and hyp_l bit for bit equal to the M4 versions (tests/fixmath_m4.c): every magnitude from
+           1 bit to 31 bits, both signs, the axes, equal sides, and the extremes */
+        long n, diff = 0;
+        static const long edge[] = {0, 1, -1, 2, 255, 256, 65535, 65536, 8388607, 8388608, 16777215, 16777216,
+                                    0x7FFFFFFFL, -0x7FFFFFFFL, 1L << 30, -(1L << 30), 12345678L, -98765432L};
+        int ne = (int)(sizeof edge / sizeof edge[0]), a, b;
+        for (a = 0; a < ne; a++)
+            for (b = 0; b < ne; b++) {
+                diff += atan2_a(edge[a], edge[b]) != atan2_m4(edge[a], edge[b]);
+                diff += hyp_l(edge[a], edge[b]) != hyp_m4(edge[a], edge[b]);
+            }
+        for (n = 0; n < 3000000; n++) {
+            long x, y;
+            s = s * 1103515245u + 12345u; x = (long)((int)s >> (s & 31));
+            s = s * 1103515245u + 12345u; y = (long)((int)s >> ((s >> 3) & 31));
+            if ((n & 15) == 0) y = x;
+            if ((n & 31) == 1) y = -x;
+            if (atan2_a((LONG)y, (LONG)x) != atan2_m4((LONG)y, (LONG)x) || hyp_l((LONG)x, (LONG)y) != hyp_m4((LONG)x, (LONG)y)) {
+                diff++;
+                CHECK(0, "M5 vs M4 differ at x %ld y %ld: atan2 %ld / %ld, hyp %ld / %ld", x, y, (long)atan2_a(y, x),
+                      (long)atan2_m4(y, x), (long)hyp_l(x, y), (long)hyp_m4(x, y));
+            }
+        }
+        CHECK(diff == 0, "%ld of %ld inputs differ from M4", diff, 3000000L + ne * ne);
+        printf("fixmath: atan2_a / hyp_l equal to M4 on %ld inputs\n", 3000000L + ne * ne);
     }
     CHECK(atan2_a(0, 0) == 0, "atan2(0,0)");
     CHECK(atan2_a(0, 5) == 0, "atan2(0,5)");

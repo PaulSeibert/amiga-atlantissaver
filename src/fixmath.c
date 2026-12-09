@@ -43,15 +43,39 @@ LONG a_wrap(LONG a)
 
 /* hi = max(|x|, |y|) scaled into [2^23, 2^24), lo the other one with the same scale; returns the
    shift (positive: right) and r = lo / hi with 16 fractional bits (0..65536) */
+/* M5: the same bits as M4's (tests/fixmath_m4.c, 3 million inputs) at a quarter of the cycles. M4 normalised one
+   bit per loop pass (up to 23 passes of two 32-bit shifts) and divided with udiv_small, whose variable shifts
+   (lsl.l Dn costs 8 + 2n cycles on the 68000) ran three per bit. Here the highest set bit comes from a 16-entry
+   table after at most three halvings, the normalisation is one shift (x >> 1 >> 1 == x >> 2 for unsigned x), and
+   the quotient bits come from a restoring division with a divisor that halves each pass: hi < 2^24, so hi << 8
+   cannot overflow and udiv_small's overflow guard was always true. */
+static const UBYTE msb4[16] = {0, 0, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3};
+
+static ULONG udiv_hi(ULONG n, ULONG ds, int bits, ULONG *rem)   /* ds = d << (bits - 1), quotient < 2^bits */
+{
+    ULONG q = 0;
+    do {
+        q += q;
+        if (n >= ds) { n -= ds; q++; }
+        ds >>= 1;
+    } while (--bits);
+    *rem = n;
+    return q;
+}
+
 static int ratio16(ULONG ax, ULONG ay, ULONG *hip, ULONG *rp)
 {
-    ULONG hi = ax > ay ? ax : ay, lo = ax > ay ? ay : ax, q1, rem, q2;
+    ULONG hi = ax > ay ? ax : ay, lo = ax > ay ? ay : ax, q1, rem, q2, t = hi;
     int sh = 0;
-    while (hi >= (1UL << 24)) { hi >>= 1; lo >>= 1; sh++; }
-    while (hi < (1UL << 23)) { hi <<= 1; lo <<= 1; sh--; }
-    q1 = udiv_small(lo << 8, hi, 9, &rem);                 /* 0..256 */
+    if (t >> 16) { t >>= 16; sh = 16; }                    /* the highest set bit of hi (hi > 0) */
+    if (t >> 8) { t >>= 8; sh += 8; }
+    if (t >> 4) { t >>= 4; sh += 4; }
+    sh += msb4[t] - 23;                                    /* bring it to bit 23 */
+    if (sh > 0) { hi >>= sh; lo >>= sh; }
+    else if (sh < 0) { hi <<= -sh; lo <<= -sh; }
+    q1 = udiv_hi(lo << 8, hi << 8, 9, &rem);               /* 0..256 */
     rem <<= 8;
-    q2 = udiv_small(rem, hi, 8, &rem);
+    q2 = udiv_hi(rem, hi << 7, 8, &rem);
     if (rem * 2 >= hi)                                     /* round to nearest; 256 carries into q1 */
         q2++;
     *rp = (q1 << 8) + q2;

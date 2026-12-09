@@ -56,9 +56,11 @@ int main(int argc, char **argv)
         sim_init_scene(&sim, 1, 3, 0);
         for (i = 0; i < reps; i++) sim_tick(&sim);
     } else if (!strcmp(w, "atan2")) {
-        for (i = 0; i < reps; i++) sink += atan2_a(1000000L + i * 7919L, 3000000L - i * 104729L);
+        long y = 1000000L, x = 3000000L;           /* running sums: i * 7919L would call __mulsi3 in the loop */
+        for (i = 0; i < reps; i++, y += 7919L, x -= 104729L) sink += atan2_a(y, x);
     } else if (!strcmp(w, "hyp")) {
-        for (i = 0; i < reps; i++) sink += hyp_l(1000000L + i * 7919L, 3000000L - i * 104729L);
+        long y = 1000000L, x = 3000000L;
+        for (i = 0; i < reps; i++, y += 7919L, x -= 104729L) sink += hyp_l(y, x);
     } else if (!strcmp(w, "sincos")) {
         for (i = 0; i < reps; i++) sink += sin30(i * 1000003L) + cos30(i * 999983L);
     } else if (!strcmp(w, "project")) {             /* 3 creatures: deform offsets + k_deform + matrix + k_xform */

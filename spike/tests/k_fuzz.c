@@ -5,6 +5,7 @@
  *                with and without the reciprocal table;
  *   2. k_deform  vs k_deform_ref: random group tables, rest poses, phases, amplitudes;
  *   2b. k_cull  vs k_cull_ref: random screen triples (extremes too), index lists, normals;
+ *   5. k_blit_list vs k_blit_tri one by one (frames with declined triangles in them);
  *   3. k_blit_tri vs blit_quad (Rubik's filler, top vertex repeated): both run on the software
  *                blitter (ksim.c) from scrambled registers, frames of 1..30 triangles drawn on
  *                top of each other; planes, scratch plane and return codes must be identical.
@@ -426,6 +427,86 @@ static int test_pair(int w, int h, long npair)
 }
 #endif
 
+/* ------------------------------------------------------------------ 5. k_blit_list
+ * frames of triangles (some declined): k_blit_list over the frame, restarted after each
+ * triangle it stops at, against k_blit_tri one by one; the stop positions must be exactly the
+ * triangles k_blit_tri declines */
+static int test_list(int w, int h, long ntri)
+{
+    int bpr = ((w + 15) >> 4) * 2, p, i;
+    long size = (long)bpr * h, done = 0, frames = 0, bad = 0, stopbad = 0, scrbad = 0, ndecl = 0;
+    UBYTE *pa[4], *pb[4], *scr, *pat, *dum;
+    UWORD *rowt;
+    static BlitCfg ca, cb;
+    long e0 = ksim_errors;
+    scr = calloc(1, size + bpr); pat = malloc(size + bpr); dum = calloc(1, 4); rowt = malloc((h + 1) * 2);
+    if (!scr || !pat || !dum || !rowt) { printf("out of memory\n"); return 1; }
+    ksim_reset_ranges();
+    for (p = 0; p < 4; p++) {
+        pa[p] = malloc(size); pb[p] = malloc(size);
+        if (!pa[p] || !pb[p]) { printf("out of memory\n"); return 1; }
+        for (i = 0; i < size; i++) pa[p][i] = (UBYTE)rnd();
+        memcpy(pb[p], pa[p], size);
+        ksim_range(pa[p], size); ksim_range(pb[p], size);
+    }
+    ksim_range(scr, size + bpr); ksim_range(pat, size + bpr); ksim_range(dum, 4);
+    for (i = 0; i <= h; i++) {
+        int x;
+        rowt[i] = (UWORD)(i * bpr);
+        for (x = 0; x < bpr / 2; x++) ((UWORD *)(pat + (long)i * bpr))[x] = (i & 1) ? 0x5555 : 0xAAAA;
+    }
+    memset(&ca, 0, sizeof ca);
+    for (p = 0; p < 4; p++) ca.planes[p] = pa[p];
+    ca.scratch = scr; ca.pattern = pat; ca.dummy = dum; ca.custom = (UBYTE *)ksim_regs; ca.rowtab = rowt;
+    ca.bpr = bpr; ca.w = w; ca.h = h; ca.depth = 4;
+    cb = ca;
+    for (p = 0; p < 4; p++) cb.planes[p] = pb[p];
+    while (done < ntri) {
+        static short tv[40][3][2];
+        static UWORD pw[40][2][4];
+        static ULONG rec[40][4];
+        static KTri kl[40];
+        static int rq[40];
+        int nf = (int)rr(1, 40), t;
+        ULONG seed = rnd();
+        for (t = 0; t < nf; t++) {
+            int pa_ = (int)(rnd() & 15);
+            gen_tri(tv[t], w, h);
+            fr_pens(pw[t], pa_, (rnd() & 3) ? pa_ : (int)(rnd() & 15));
+            k_pen_rec(&pw[t][0][0], rec[t], bpr, 4);
+            kl[t].p[0] = tv[t][0]; kl[t].p[1] = tv[t][1]; kl[t].p[2] = tv[t][2]; kl[t].pen = rec[t];
+        }
+        ksim_scramble(seed);
+        k_blit_init(&ca);
+        k_blit_begin();
+        for (t = 0; t < nf; t++) { rq[t] = k_blit_tri(tv[t][0], tv[t][1], tv[t][2], rec[t]); ndecl += rq[t]; }
+        ksim_scramble(seed ^ 0x77777777UL);
+        k_blit_init(&cb);
+        k_blit_begin();
+        for (t = 0; t < nf; ) {
+            int c = k_blit_list(&kl[t], nf - t), j;
+            for (j = t; j < t + c; j++) if (rq[j]) stopbad++;     /* queued one that is declined */
+            t += c;
+            if (t < nf) { if (!rq[t]) stopbad++; t++; }             /* stopped at an accepted one */
+        }
+        for (p = 0; p < 4; p++)
+            if (memcmp(pa[p], pb[p], size)) {
+                bad++;
+                if (bad <= 3) printf("  list diff in frame %ld (%d triangles), plane %d\n", frames, nf, p);
+                memcpy(pb[p], pa[p], size);
+            }
+        for (i = 0; i < size + bpr; i++) if (scr[i]) { scrbad++; memset(scr, 0, size + bpr); break; }
+        done += nf;
+        frames++;
+    }
+    printf("k_blit_list vs k_blit_tri %dx%dx4: %ld triangles in %ld frames (%ld declined): %ld frames differ, "
+           "%ld wrong stops, scratch left dirty %ld, simulator errors %ld\n",
+           w, h, done, frames, ndecl, bad, stopbad, scrbad, ksim_errors - e0);
+    for (p = 0; p < 4; p++) { free(pa[p]); free(pb[p]); }
+    free(scr); free(pat); free(dum); free(rowt);
+    return bad || stopbad || scrbad || ksim_errors != e0;
+}
+
 int main(int argc, char **argv)
 {
     long nx = argc > 1 ? atol(argv[1]) : 20000, nd = argc > 2 ? atol(argv[2]) : 20000;
@@ -443,6 +524,7 @@ int main(int argc, char **argv)
     rc |= test_cull(nd / 2);
     rc |= test_blit(320, 200, nt);
     rc |= test_blit(272, 136, nt / 4);
+    rc |= test_list(320, 200, nt);
 #ifdef KPAIR
     if (argc <= 4 || atol(argv[4])) rc |= test_pair(320, 200, argc > 4 ? atol(argv[4]) : nt / 2);
 #endif

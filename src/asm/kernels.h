@@ -101,5 +101,14 @@ int k_blit_tri(const short *p0 __asm("a0"), const short *p1 __asm("a1"), const s
                const ULONG *pen __asm("a3"));
 void k_pen_rec(const UWORD *pw, ULONG *rec, long bpr, int depth);   /* C, kglue.c */
 
+/* k_blit_list(list, n): k_blit_tri for list[0], list[1], ... in order, software-pipelined (the
+ * next triangle's sort, checks, box and line registers are computed while the current one's
+ * four masked copies run). Stops before the first triangle k_blit_tri would decline and
+ * returns how many it queued: if that is less than n, draw list[ret] with the CPU (after
+ * WaitBlit) and call again from list + ret + 1. Same pixels as k_blit_tri one by one
+ * (spike/tests/run_kfuzz.sh). */
+typedef struct { const short *p[3]; const ULONG *pen; } KTri;
+int k_blit_list(const KTri *list __asm("a0"), long n __asm("d0"));
+
 
 #endif

@@ -33,6 +33,7 @@
         xdef    _k_blit_init
         xdef    _k_blit_planes
         xdef    _k_blit_begin
+        xdef    _k_blit_list
         xdef    _kb_waits
         ifd     KSIM
         xref    _ksim_hook
@@ -67,7 +68,24 @@ W_H     equ     40
 W_DEPTH equ     42
 W_FOFF  equ     44              ; byte offset of the box's last word (long)
 W_SM    equ     48              ; box BLTSIZE << 16 | modulo
-W_SIZE  equ     52
+W_LIST  equ     52              ; k_blit_list: next list entry
+W_LEFT  equ     56              ; entries after the current one
+W_CNT   equ     60              ; triangles queued
+W_GO    equ     64              ; the next triangle's set-up goes on (word)
+; k_blit_list's triangle record: everything the blits need, computed ahead
+R_OFF   equ     0               ; box offset (first word)
+R_FOFF  equ     4               ; box offset (last word)
+R_SM    equ     8               ; BLTSIZE << 16 | modulo
+R_MM    equ     12              ; modulo << 16 | modulo
+R_PEN   equ     16              ; pen record
+R_DECL  equ     20              ; 1 = not for the blitter (word)
+R_NL    equ     22              ; lines (word)
+R_V     equ     24              ; sorted vertices after the top-row rule (3 x:y longs)
+R_L     equ     36              ; lines: BLTCPT, BLTCON0:1, BLTBMOD:AMOD, BLTAPTL, BLTSIZE (16 bytes)
+R_SIZE  equ     36+3*16
+W_R0    equ     68              ; two triangle records (current, next)
+W_R1    equ     68+R_SIZE
+W_SIZE  equ     68+2*R_SIZE
 
 WAITB   macro                           ; wait until the blitter is idle (as blitfill.s)
         tst.b   DMACONR(a5)             ; (early Agnus: the first read can be early)
@@ -353,6 +371,263 @@ _k_blit_tri:
         movem.l (sp)+,d2-d7/a2-a6
         rts
 .no:    moveq   #1,d0
+        movem.l (sp)+,d2-d7/a2-a6
+        rts
+
+; ---------------------------------------------------------------- k_blit_list
+; int k_blit_list(const KTri *list a0, long n d0)       KTri = { p0, p1, p2, pen } (16 bytes)
+; The same blits as k_blit_tri for list[0], list[1], ... in order, software-pipelined: the next
+; triangle's set-up (vertex sort, checks, box, the three edges' line registers) is computed
+; while the current triangle's four masked copies run, one piece after each copy is started.
+; Stops BEFORE the first triangle k_blit_tri would decline; returns d0 = triangles queued (the
+; last blit may still run). If d0 < n, list[d0] needs the CPU filler (after WaitBlit): call
+; again from list + d0 + 1. Preserves d2-d7/a2-a6.
+; Registers: a1 = next record, a2 = current record, a4 work, a5 custom, a6 row table.
+
+KL_PREPE macro                          ; edge between R_V vertices \1 and \2 of record a1
+        move.l  R_V+\1(a1),d0
+        move.l  R_V+\2(a1),d1
+        EDGE    d0,d1,.h\@
+        move.l  a0,d7
+        move.w  R_NL(a1),d2
+        lsl.w   #4,d2
+        lea     R_L(a1),a0
+        adda.w  d2,a0
+        move.l  d7,(a0)+                ; BLTCPT
+        move.l  d6,(a0)+                ; BLTCON0:BLTCON1
+        move.l  d3,(a0)+                ; BLTBMOD:BLTAMOD
+        move.w  d4,(a0)+                ; BLTAPTL
+        move.w  d5,(a0)+                ; BLTSIZE
+        addq.w  #1,R_NL(a1)
+.h\@:
+        endm
+
+KL_COPY macro                           ; masked copy into plane \1 of record a2
+        cmp.w   #\1,W_DEPTH(a4)
+        bls     .s\@
+        move.l  R_PEN(a2),a0
+        move.l  \1*4(a0),d0             ; BLTCON0 : B offset
+        move.l  W_PL+\1*4(a4),d1
+        add.l   R_OFF(a2),d1
+        move.l  W_SCR(a4),d2
+        add.l   R_OFF(a2),d2
+        WAITB
+        ifeq    \1
+        move.l  R_MM(a2),BLTCMOD(a5)    ; BLTCMOD + BLTBMOD
+        endif
+        move.l  d2,BLTAPT(a5)
+        move.l  d1,BLTCPT(a5)
+        move.l  d1,BLTDPT(a5)
+        btst    #26,d0
+        beq.s   .nb\@
+        moveq   #0,d3
+        move.w  d0,d3
+        add.l   W_PAT(a4),d3
+        add.l   R_OFF(a2),d3
+        move.l  d3,BLTBPT(a5)
+.nb\@:
+        ifeq    \1
+        clr.w   d0
+        move.l  d0,BLTCON0(a5)          ; BLTCON1 = 0 for the four copies
+        else
+        swap    d0
+        move.w  d0,BLTCON0(a5)
+        endif
+        move.w  R_SM(a2),d0
+        BGO     d0
+.s\@:
+        endm
+
+KL_STEP macro                           ; a piece of the next triangle's set-up
+        tst.w   W_GO(a4)
+        beq.s   .n\@
+        bsr     \1
+.n\@:
+        endm
+
+; set-up part A: load list entry a0, sort, checks, box, top-row rule -> record a1
+kl_prepa:
+        move.l  4(a0),d1
+        move.l  8(a0),d2
+        move.l  12(a0),R_PEN(a1)
+        move.l  (a0),a0
+        move.l  (a0),d0                 ; x:y
+        move.l  d1,a0
+        move.l  (a0),d1
+        move.l  d2,a0
+        move.l  (a0),d2
+        clr.w   R_NL(a1)
+        cmp.w   d0,d1                   ; sort by y
+        bge.s   .s1
+        exg     d0,d1
+.s1:    cmp.w   d1,d2
+        bge.s   .s3
+        exg     d1,d2
+        cmp.w   d0,d1
+        bge.s   .s3
+        exg     d0,d1
+.s3:    tst.w   d0
+        ble     .no
+        cmp.w   d0,d2
+        beq     .no
+        cmp.w   W_H(a4),d2
+        bge     .no
+        move.l  d0,d3
+        swap    d3
+        move.l  d1,d4
+        swap    d4
+        move.l  d2,d5
+        swap    d5
+        move.w  d3,d6
+        move.w  d3,d7
+        cmp.w   d4,d6
+        ble.s   .m1
+        move.w  d4,d6
+.m1:    cmp.w   d4,d7
+        bge.s   .m2
+        move.w  d4,d7
+.m2:    cmp.w   d5,d6
+        ble.s   .m3
+        move.w  d5,d6
+.m3:    cmp.w   d5,d7
+        bge.s   .m4
+        move.w  d5,d7
+.m4:    tst.w   d6
+        bmi     .no
+        cmp.w   W_W(a4),d7
+        bge     .no
+        lsr.w   #4,d6
+        lsr.w   #4,d7
+        moveq   #0,d3
+        move.w  d0,d3
+        add.w   d3,d3
+        move.w  0(a6,d3.w),d3
+        add.w   d6,d3
+        add.w   d6,d3
+        move.l  d3,R_OFF(a1)
+        moveq   #0,d3
+        move.w  d2,d3
+        add.w   d3,d3
+        move.w  0(a6,d3.w),d3
+        add.w   d7,d3
+        add.w   d7,d3
+        move.l  d3,R_FOFF(a1)
+        sub.w   d6,d7
+        addq.w  #1,d7
+        move.w  d2,d3
+        sub.w   d0,d3
+        addq.w  #1,d3
+        lsl.w   #6,d3
+        or.w    d7,d3
+        swap    d3
+        move.w  W_BPR(a4),d3
+        sub.w   d7,d3
+        sub.w   d7,d3
+        move.l  d3,R_SM(a1)
+        move.w  d3,d4
+        swap    d4
+        move.w  d3,d4
+        move.l  d4,R_MM(a1)
+        cmp.w   d0,d1                   ; top-row rule
+        bne.s   .u1
+        subq.w  #1,d1
+.u1:    subq.w  #1,d0
+        movem.l d0-d2,R_V(a1)
+        clr.w   R_DECL(a1)
+        move.w  #1,W_GO(a4)
+        rts
+.no:    move.w  #1,R_DECL(a1)
+        clr.w   W_GO(a4)
+        rts
+
+kl_pe0: KL_PREPE 0,8                    ; top -> bottom
+        rts
+kl_pe1: KL_PREPE 0,4                    ; top -> middle
+        rts
+kl_pe2: KL_PREPE 4,8                    ; middle -> bottom
+        rts
+
+_k_blit_list:
+        movem.l d2-d7/a2-a6,-(sp)
+        lea     kbw,a4
+        move.l  W_ROWT(a4),a6
+        move.l  W_CUST(a4),a5
+        clr.l   W_CNT(a4)
+        subq.l  #1,d0
+        bmi     .ret
+        move.l  d0,W_LEFT(a4)
+        lea     16(a0),a1
+        move.l  a1,W_LIST(a4)
+        lea     W_R0(a4),a1             ; the first set-up has nothing to overlap
+        bsr     kl_prepa
+        tst.w   R_DECL(a1)
+        bne     .ret
+        bsr     kl_pe0
+        bsr     kl_pe1
+        bsr     kl_pe2
+.tri:   move.l  a1,a2                   ; a2 = current, a1 = the other record
+        lea     W_R0(a4),a1
+        cmp.l   a1,a2
+        bne.s   .o
+        lea     W_R1(a4),a1
+.o:     clr.w   W_GO(a4)
+        ; the lines
+        WAITB
+        move.w  #$8000,BLTADAT(a5)
+        move.w  #-1,BLTBDAT(a5)
+        move.w  W_BPR(a4),d7
+        move.w  d7,BLTCMOD(a5)
+        move.w  d7,BLTDMOD(a5)
+        move.w  R_NL(a2),d7
+        subq.w  #1,d7
+        lea     R_L(a2),a0
+        move.l  W_DUM(a4),d6
+.ln:    WAITB
+        move.l  (a0)+,BLTCPT(a5)
+        move.l  d6,BLTDPT(a5)
+        move.l  (a0)+,BLTCON0(a5)
+        move.l  (a0)+,BLTBMOD(a5)
+        move.w  (a0)+,BLTAPT+2(a5)
+        move.w  (a0)+,d0
+        BGO     d0
+        dbra    d7,.ln
+        ; the fill
+        move.l  W_SCR(a4),d6
+        add.l   R_FOFF(a2),d6
+        WAITB
+        move.l  #$09F0000A,BLTCON0(a5)
+        move.l  d6,BLTAPT(a5)
+        move.l  d6,BLTDPT(a5)
+        move.l  R_MM(a2),BLTAMOD(a5)    ; BLTAMOD + BLTDMOD
+        move.w  R_SM(a2),d0
+        BGO     d0
+        ; the copies, the next set-up in between
+        KL_COPY 0
+        tst.l   W_LEFT(a4)
+        beq.s   .c1
+        move.l  W_LIST(a4),a0
+        bsr     kl_prepa
+.c1:    KL_COPY 1
+        KL_STEP kl_pe0
+        KL_COPY 2
+        KL_STEP kl_pe1
+        KL_COPY 3
+        KL_STEP kl_pe2
+        ; the clear
+        move.l  W_SCR(a4),d6
+        add.l   R_OFF(a2),d6
+        WAITB
+        move.l  #$01000000,BLTCON0(a5)
+        move.l  d6,BLTDPT(a5)
+        move.w  R_SM(a2),d0
+        BGO     d0
+        addq.l  #1,W_CNT(a4)
+        subq.l  #1,W_LEFT(a4)
+        bmi.s   .ret                    ; that was the last one
+        addi.l  #16,W_LIST(a4)
+        tst.w   W_GO(a4)
+        bne     .tri                    ; the next one is ready
+.ret:   move.l  W_CNT(a4),d0
         movem.l (sp)+,d2-d7/a2-a6
         rts
 

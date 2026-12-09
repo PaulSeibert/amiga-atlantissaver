@@ -13,10 +13,10 @@ for t in k13 k31; do
   sed "s|atl-m0.adf|atl-m2k.adf|" presets/atl-m0-$t.uae > build/atl-m2k-$t.uae
 done
 cp build/atl-m2k-k13.uae build/atl-m2k-k31.uae /mnt/j/amiga/presets/
-W='\wsl.localhost\Ubuntu-24.04'$(pwd -P | tr '/' '\')
+W='\\wsl.localhost\Ubuntu-24.04'$(pwd -P | tr '/' '\\')
 tags=${*:-k13 k31}
 for t in $tags; do
   echo "waiting for emu lock $(date +%T) ($t)"
-  flock "$LOCK" bash -c "./kbuild.sh >/dev/null && powershell.exe -NoProfile -ExecutionPolicy Bypass -File '$W\run-kemu.ps1' -Tag $t -Out $t-$run -Timeout ${ATL_TIMEOUT:-2400} 2>&1 | tr -d '\r'"
+  flock "$LOCK" bash -c "./kbuild.sh >/dev/null && powershell.exe -NoProfile -ExecutionPolicy Bypass -File '$W\\run-kemu.ps1' -Tag $t -Out $t-$run -Timeout ${ATL_TIMEOUT:-2400} 2>&1 | tr -d '\r'"
   echo "lock released $(date +%T) ($t)"
 done

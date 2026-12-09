@@ -27,6 +27,7 @@
 #include "blitcfg.h"
 #include "scene.h"
 #include "../../src/asm/kernels.h"
+#include <string.h>
 
 extern struct ExecBase *SysBase;
 extern const short sintab[1024];
@@ -157,6 +158,26 @@ static void fill_new(const short *p0, const short *p1, const short *p2, const UL
     x3[0] = p0[0]; y3[0] = p0[1]; x3[1] = p1[0]; y3[1] = p1[1]; x3[2] = p2[0]; y3[2] = p2[1];
     tri_quad(x3, y3, qx, qy);
     cpu_poly(qx, qy, pw);
+}
+
+/* M2's pipelined path: k_blit_list over n triangles, the CPU for each one it stops at */
+static void fill_list(const KTri *kl, int n, const UWORD *const *pwp)
+{
+    int t = 0;
+    while (t < n) {
+        int c = k_blit_list(kl + t, n - t);
+        t += c;
+        if (c) blit_pending = 1;
+        if (t < n) {
+            short x3[3], y3[3], qx[4], qy[4];
+            int j;
+            for (j = 0; j < 3; j++) { x3[j] = kl[t].p[j][0]; y3[j] = kl[t].p[j][1]; }
+            tri_quad(x3, y3, qx, qy);
+            n_declined++;
+            cpu_poly(qx, qy, pwp[t]);
+            t++;
+        }
+    }
 }
 
 /* ---------------------------------------------------------------- helpers */
@@ -358,8 +379,8 @@ static void kb_fill(void)
     make_tris();
     for (c = 0; c < 4; c++)
         for (real = 1; real >= 0; real--)
-            for (meth = 0; meth < 2; meth++)
-                for (d = 0; d < (real && meth ? 2 : 1); d++) {
+            for (meth = 0; meth < 3; meth++)
+                for (d = 0; d < (real && meth == 1 ? 2 : 1); d++) {
                     int n = reps[c], i;
                     ULONG t0, w0;
                     long t;
@@ -367,6 +388,21 @@ static void kb_fill(void)
                     if (!real && meth) k_blit_init(&bcf);
                     w0 = kb_waits;
                     t0 = now_ticks();
+                    if (meth == 2) {
+                        static KTri kl[50];
+                        static const UWORD *pwp[50];
+                        for (i = 0; i < n; i += 50) {
+                            int k, m = n - i < 50 ? n - i : 50;
+                            for (k = 0; k < m; k++) {
+                                int j = (i + k) & (NT - 1), pen = 1 + ((i + k) & 7);
+                                kl[k].p[0] = tv[c][j][0]; kl[k].p[1] = tv[c][j][1]; kl[k].p[2] = tv[c][j][2];
+                                kl[k].pen = krflat[pen];
+                                pwp[k] = &pwflat[pen][0][0];
+                            }
+                            if (real) { own(); k_blit_begin(); fill_list(kl, m, pwp); disown(); }
+                            else { k_blit_begin(); k_blit_list(kl, m); }
+                        }
+                    } else
                     for (i = 0; i < n; i++) {
                         int j = i & (NT - 1), pen = 1 + (i & 7);
                         if (real) {
@@ -389,7 +425,7 @@ static void kb_fill(void)
                     t = tdiff(t0);
                     if (!real && meth) k_blit_init(&bc);
                     pr("   area %ld (%q px) %s %s%s: %ld tris in %ld ticks = %q us/tri%s\n", (long)areas[c], tpix[c] * 10 / NT,
-                       meth ? "k_blit_tri" : "blit_quad ", real ? "real    " : "CPU only", d ? " dither" : "", (long)n, t,
+                       meth == 2 ? "k_blit_list" : meth ? "k_blit_tri " : "blit_quad  ", real ? "real    " : "CPU only", d ? " dither" : "", (long)n, t,
                        us10(t, n), n_declined ? " DECLINED SOME" : "");
                     pr("R kfill a=%ld pix10=%ld meth=%ld real=%ld dith=%ld n=%ld ticks=%ld declined=%ld waits=%ld\n",
                        (long)areas[c], tpix[c] * 10 / NT, (long)meth, (long)real, (long)d, (long)n, t, n_declined,
@@ -404,7 +440,8 @@ static void kb_report(void)
 {
     int f, i, nf = 60, per = 25;
     long ndiff = 0, declined = 0;
-    ULONG cso = 0x01234567UL, csn = 0x01234567UL;
+    ULONG cso = 0x01234567UL, csn = 0x01234567UL, csl = 0x01234567UL;
+    long ndiffl = 0;
     rs = 0xC0FFEEUL;
     pr("\n4. KREPORT: %ld frames of %ld random overlapping triangles, blit_quad vs k_blit_tri on the blitter\n", (long)nf, (long)per);
     for (f = 0; f < nf; f++) {
@@ -445,11 +482,31 @@ static void kb_report(void)
         b = sum_buf(back, 0);
         csn = sum_buf(back, csn);
         if (a != b) { if (ndiff < 5) pr("   frame %ld differs: %x vs %x\n", (long)f, a, b); ndiff++; }
+        {
+            static KTri kl[25];
+            static const UWORD *pwp[25];
+            ULONG c3;
+            for (i = 0; i < per; i++) {
+                kl[i].p[0] = v[i][0]; kl[i].p[1] = v[i][1]; kl[i].p[2] = v[i][2];
+                kl[i].pen = dith[i] ? krdith[pen[i]] : krflat[pen[i]];
+                pwp[i] = dith[i] ? &pwdith[pen[i]][0][0] : &pwflat[pen[i]][0][0];
+            }
+            clear_back_cpu();
+            own();
+            k_blit_begin();
+            fill_list(kl, per, pwp);
+            disown();
+            c3 = sum_buf(back, 0);
+            csl = sum_buf(back, csl);
+            if (a != c3) { if (ndiffl < 5) pr("   frame %ld differs (k_blit_list): %x vs %x\n", (long)f, a, c3); ndiffl++; }
+        }
     }
     shot("kreport");
     pr("   %ld triangles, %ld declined (CPU in both), %ld frames differ; checksums blit_quad %x, k_blit_tri %x: %s\n",
        (long)nf * per, declined, ndiff, cso, csn, ndiff ? "FAIL" : "PASS");
-    pr("R kreport tris=%ld frames=%ld declined=%ld diff=%ld csold=%x csnew=%x\n", (long)nf * per, (long)nf, declined, ndiff, cso, csn);
+    pr("   k_blit_list: %ld frames differ, checksum %x: %s\n", ndiffl, csl, ndiffl ? "FAIL" : "PASS");
+    pr("R kreport tris=%ld frames=%ld declined=%ld diff=%ld csold=%x csnew=%x difflist=%ld cslist=%x\n", (long)nf * per, (long)nf,
+       declined, ndiff, cso, csn, ndiffl, csl);
     clear_back_cpu();
 }
 
@@ -592,13 +649,13 @@ static int shares_edge(const Mesh *m, int a, int b)
 
 /* variants: 0 C (M0: deform, xform_project, cull_shade, tri_quad + blit_quad), 1 asm math
  * (k_deform, k_xform with the table, k_cull) + blit_quad, 2 C math + k_blit_tri, 3 all kernels */
-static const char *const vname[4] = {"C (M0 pipeline)", "asm math (k_deform, k_xform, k_cull) + blit_quad", "C math + k_blit_tri", "all kernels"};
+static const char *const vname[5] = {"C (M0 pipeline)", "asm math (k_deform, k_xform, k_cull) + blit_quad", "C math + k_blit_tri", "all kernels (k_blit_tri)", "all kernels (k_blit_list)"};
 
 static void scene_frame(int var)
 {
     static short rx[MAXCV], ry[MAXCV], rz[MAXCV], xyz[MAXCV * 3];
     static UBYTE fo[8];
-    int i, j, first = 1, km = var & 1, kf = var & 2;
+    int i, j, first = 1, km = var & 1 || var == 4, kf = var & 2 || var == 4, kl_ = var == 4;
     BltClear(sbuf[back], 4 * PLSZ, 0);
     for (i = 0; i < nfish; i++) {
         Fish *f = &fish[i];
@@ -637,6 +694,19 @@ static void scene_frame(int var)
             own();
             if (kf) k_blit_begin();
             first = 0;
+        }
+        if (kl_) {                      /* the list path: build it, one call (CPU for declined ones) */
+            static KTri kl[MAXCP];
+            static const UWORD *pwp[MAXCP];
+            for (k = 0; k < n; k++) {
+                int t = vt[ord[k]], pen = vp[ord[k]];
+                kl[k].p[0] = xyz + 3 * m->tri[t][0]; kl[k].p[1] = xyz + 3 * m->tri[t][1];
+                kl[k].p[2] = xyz + 3 * m->tri[t][2]; kl[k].pen = krflat[pen];
+                pwp[k] = &pwflat[pen][0][0];
+            }
+            fill_list(kl, n, pwp);
+            if (stats_on) { st_vis += n; st_tris += m->np; st_verts += m->nv; }
+            continue;
         }
         for (k = 0; k < n; k++) {
             int t = vt[ord[k]], pen = vp[ord[k]];
@@ -725,15 +795,15 @@ static int kscene(void)
     if (!disp_open(pal) || !fill_init()) { pr("FAIL: display or filler set-up\n"); return 0; }
     k_recip_init(FOCAL);
     pr("display: 320x200x4 custom screen, swap by %s\n", swap_scroll ? "ScrollVPort" : "MakeScreen+RethinkDisplay");
-    for (var = 0; var < 4; var++) {
+    for (var = 0; var < 5; var++) {
         scene_run(2, 1, var, 80);
         if (var == 0) shot("kscene-3-c");
-        if (var == 3) shot("kscene-3-k");
+        if (var == 4) shot("kscene-3-k");
     }
     scene_run(2, 0, 0, 60);
-    scene_run(2, 0, 3, 60);
+    scene_run(2, 0, 4, 60);
     shot("kscene-5-k");
-    scene_run(1, 1, 3, 60);
+    scene_run(1, 1, 4, 60);
     pr("\nKSCENE done\n");
     return 1;
 }

@@ -1,6 +1,8 @@
 k_fuzz: M2 kernels against their C references (68000 under vamos)
 k_xform: 20000 calls, 651782 vertices (8288 calls with the table's focal): 0 calls differ
 k_deform: 20000 calls, 4048169 group members: 0 calls differ
-k_blit_tri vs blit_quad 320x200x4: 20005 triangles in 1320 frames (3137 declined by both), 297028 blits simulated: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
-k_blit_tri vs blit_quad 272x136x4: 5019 triangles in 331 frames (800 declined by both), 73956 blits simulated: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+k_cull: 10000 calls, 744484 triangles (339235 front-facing): 0 calls differ
+k_blit_tri vs blit_quad 320x200x4: 20006 triangles in 1309 frames (3126 declined by both), 297122 blits simulated: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+k_blit_tri vs blit_quad 272x136x4: 5002 triangles in 326 frames (808 declined by both), 73480 blits simulated: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+k_blit_list vs k_blit_tri 320x200x4: 20012 triangles in 973 frames (3181 declined): 0 frames differ, 0 wrong stops, scratch left dirty 0, simulator errors 0
 k_fuzz PASS

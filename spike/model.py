@@ -284,12 +284,12 @@ def budget(c, ov):
 # the triangle budget of the 3-creature default scene (D1).
 M2_SCENE3 = [("shark", 23, 18, 18), ("dolphin", 44, 35, 27), ("whale", 39, 31, 26)]
 VNAME = {0: "C (M0 pipeline)", 1: "asm math + blit_quad", 2: "C math + k_blit_tri", 3: "all kernels, k_blit_tri",
-         4: "all kernels, k_blit_list"}
+         4: "all kernels, k_blit_list", 5: "k_blit_list + dirty clear", 6: "all kernels, guard band"}
 
 
 class M2:
     def __init__(self, m0, d):
-        tag = os.path.basename(d.rstrip("/")).split("-")[0]
+        tag = [t for t in os.path.basename(d.rstrip("/")).split("-") if t[:1] == "k"][0]
         self.m0 = m0
         b = rlines(os.path.join(d, f"atk-kbench-{tag}.txt"))
         self.scene = rlines(os.path.join(d, f"atk-kscene-{tag}.txt"))
@@ -358,7 +358,8 @@ class M2:
 
 KERN = {0: dict(xform=0, deform=0, cull=0, fill=0), 1: dict(xform=2, deform=1, cull=1, fill=0),
         2: dict(xform=0, deform=0, cull=0, fill=1), 3: dict(xform=2, deform=1, cull=1, fill=1),
-        4: dict(xform=2, deform=1, cull=1, fill=2)}
+        4: dict(xform=2, deform=1, cull=1, fill=2), 5: dict(xform=2, deform=1, cull=1, fill=2),
+        6: dict(xform=2, deform=1, cull=1, fill=1)}
 
 
 def m2_main(m0dir, d):
@@ -388,6 +389,9 @@ def m2_main(m0dir, d):
     for (meth, real, dith), (a, b) in sorted(c.fill.items()):
         print(f"   fit {names[meth]} {'real' if real else 'CPU-only'} {'dither' if dith else 'flat'}: {a:.0f} us + {b:.2f} us/pixel")
     # scenes
+    run1 = any(r["_"] == "kscenedirty" for r in c.scene)     # m2k-*-r1: variants 4/5 = k_blit_list (dropped)
+    if not run1:
+        VNAME[4] = "all kernels + guard band"; KERN[4] = dict(xform=2, deform=1, cull=1, fill=1)
     stats = {(r["lod"], r["fish"], r["var"]): r for r in c.scene if r["_"] == "kscenestat"}
     draws = {(r["lod"], r["fish"], r["var"]): r for r in c.scene if r["_"] == "kscenedraw"}
     lives = {(r["lod"], r["fish"], r["var"]): r for r in c.scene if r["_"] == "kscenelive"}
@@ -404,7 +408,8 @@ def m2_main(m0dir, d):
             s = dict(s, area=s2["area"], vis10=s2["vis10"])
         fishes_def = M2_SCENE3 if nf == 3 else [M2_SCENE3[0]] * 3 + M2_SCENE3[1:]
         if lod == 1:
-            fishes_def = [(n, P * 2 - (1 if n == "shark" else 0), V * 2, m) for n, P, V, m in fishes_def]
+            l1 = {"shark": (45, 36, 29), "dolphin": (87, 70, 50), "whale": (78, 62, 41)}
+            fishes_def = [(n,) + l1[n] for n, _, _, _ in fishes_def]
         tris = sum(P for _, P, _, _ in fishes_def)
         vis_frac = s["vis10"] / 10.0 / s["tris"]
         fl = [(P, V, P * vis_frac, s["area"] * P / s["tris"], m) for _, P, V, m in fishes_def]

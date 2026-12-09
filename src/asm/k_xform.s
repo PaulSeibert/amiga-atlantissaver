@@ -15,8 +15,9 @@
 ; once per call (tx << 6 is added to the .14 sum), then the reciprocal q: a word from kx_rtab
 ; (14 clocks + 30 for the range check) when focal equals the table's and 0 <= Z < KX_RTABN, else
 ; one divs.w (about 140 clocks); 2 more muls.w for sx and sy.
-; Counted (m68000-timing, no wait states): about 960 clocks per vertex with the table, about
-; 1070 with the divide; the measured figures are in spike/results (atlkern KBENCH).
+; Counted (asm-lab/m68000-timing/cyclecalc.py, no wait states, vertex words like $05DC, q like
+; $0400): 928 clocks per vertex with the table (131 us), about 1040 with the divide; the
+; measured figures are in spike/results (atlkern KBENCH).
 ; Registers in the loop: d0-d2 vertex, d3 = m1, d4 = q, d5 accumulator, d6 product, d7 count,
 ; a0 in, a1 out, a2-a4 = m6-m8, a5 = m0, a6 = work area (m2-m5, translations, constants, table).
 ; Not reentrant (the work area is static).

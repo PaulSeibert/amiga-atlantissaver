@@ -72,6 +72,7 @@ int k_cull_ref(const short *xyz, const UBYTE *tri, const short *nrm, int np, con
  * blits written once per triangle (modulos, masks) or once per frame (first/last word masks),
  * pens decoded once (k_pen_rec).
  *   k_blit_init(cfg)    copies the BlitCfg (spike/src/blitcfg.h layout); again after any change
+ *   k_blit_guard(...)   optional guard band (below): clipped triangles on the blitter too
  *   k_blit_planes(pl)   new destination planes (after a buffer swap)
  *   k_blit_begin()      after OwnBlitter + WaitBlit, once per frame (or after another blitter
  *                       user): writes BLTAFWM/BLTALWM
@@ -95,20 +96,17 @@ typedef struct {
 } BlitCfg;
 #endif
 void k_blit_init(const BlitCfg *cfg __asm("a0"));
+/* guard band: gscr = chip, h + 2g + 1 rows of gbpr >= (w + 2g) / 8 bytes (even), all zero;
+ * growt = its row offsets (h + 2g + 1 words); g a multiple of 16, > 0. Triangles may then reach
+ * g pixels past every edge of the screen (clipped by the copies); the result is blit_quad's
+ * rasterization of the whole triangle, cropped. k_blit_init removes the band. */
+void k_blit_guard(UBYTE *gscr __asm("a0"), UWORD *growt __asm("a1"), long g __asm("d0"), long gbpr __asm("d1"));
 void k_blit_planes(UBYTE **planes __asm("a0"));
 void k_blit_begin(void);
 int k_blit_tri(const short *p0 __asm("a0"), const short *p1 __asm("a1"), const short *p2 __asm("a2"),
                const ULONG *pen __asm("a3"));
 void k_pen_rec(const UWORD *pw, ULONG *rec, long bpr, int depth);   /* C, kglue.c */
 
-/* k_blit_list(list, n): k_blit_tri for list[0], list[1], ... in order, software-pipelined (the
- * next triangle's sort, checks, box and line registers are computed while the current one's
- * four masked copies run). Stops before the first triangle k_blit_tri would decline and
- * returns how many it queued: if that is less than n, draw list[ret] with the CPU (after
- * WaitBlit) and call again from list + ret + 1. Same pixels as k_blit_tri one by one
- * (spike/tests/run_kfuzz.sh). */
-typedef struct { const short *p[3]; const ULONG *pen; } KTri;
-int k_blit_list(const KTri *list __asm("a0"), long n __asm("d0"));
 
 
 #endif

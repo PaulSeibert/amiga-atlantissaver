@@ -30,4 +30,7 @@ int k_cull(const short *xyz, const UBYTE *tri, const short *nrm, int np, const s
     (void)xyz; (void)tri; (void)nrm; (void)np; (void)lobj; (void)pens; (void)vt; (void)vk; (void)vp;
     return 0;
 }
-int k_blit_list(const KTri *list __asm("a0"), long n __asm("d0")) { (void)list; return (int)(n > 0); }
+void k_blit_guard(UBYTE *gscr __asm("a0"), UWORD *growt __asm("a1"), long g __asm("d0"), long gbpr __asm("d1"))
+{
+    (void)gscr; (void)growt; (void)g; (void)gbpr;
+}

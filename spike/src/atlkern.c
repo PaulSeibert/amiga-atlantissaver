@@ -18,7 +18,6 @@
 #include <graphics/gfx.h>
 #include <graphics/gfxbase.h>
 #include <graphics/view.h>
-#include <hardware/custom.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/intuition.h>
@@ -50,6 +49,11 @@ static int rr(int a, int b) { return a + (int)(rnd() % (ULONG)(b - a + 1)); }
 /* ---------------------------------------------------------------- fillers (atlcost.c's) */
 static UWORD pwflat[9][2][4], pwdith[9][2][4];
 static ULONG krflat[9][4], krdith[9][4];   /* k_pen_rec of the same pens */
+#define GB 64                           /* guard band */
+#define GBPR ((SW + 2 * GB) / 8)
+#define GH (SH + 2 * GB)
+static UBYTE *gscr;
+static UWORD *growt;
 static BlitCfg bc, bcf;                    /* bcf: "custom" = a RAM block (CPU-only timing) */
 static UBYTE *bl_scr, *bl_pat, *fakecust;
 static UWORD *bl_rows;
@@ -80,7 +84,10 @@ static int fill_init(void)
     bl_pat = (UBYTE *)AllocMem(bl_size, MEMF_CHIP);
     bl_rows = (UWORD *)AllocMem(rows * 2, MEMF_PUBLIC);
     fakecust = (UBYTE *)AllocMem(512, MEMF_PUBLIC | MEMF_CLEAR);
-    if (!bl_scr || !bl_pat || !bl_rows || !fakecust) return 0;
+    gscr = (UBYTE *)AllocMem((long)(GH + 1) * GBPR, MEMF_CHIP | MEMF_CLEAR);
+    growt = (UWORD *)AllocMem((GH + 1) * 2, MEMF_PUBLIC);
+    if (!bl_scr || !bl_pat || !bl_rows || !fakecust || !gscr || !growt) return 0;
+    for (y = 0; y <= GH; y++) growt[y] = (UWORD)(y * GBPR);
     for (y = 0; y < rows; y++) {
         UWORD *q = (UWORD *)(bl_pat + y * (SW / 8));
         for (n = 0; n < SW / 16; n++) q[n] = (y & 1) ? 0x5555 : 0xAAAA;
@@ -108,7 +115,16 @@ static void fill_exit(void)
     if (bl_pat) FreeMem(bl_pat, bl_size);
     if (bl_rows) FreeMem(bl_rows, (SH + 1) * 2);
     if (fakecust) FreeMem(fakecust, 512);
+    if (gscr) FreeMem(gscr, (long)(GH + 1) * GBPR);
+    if (growt) FreeMem(growt, (GH + 1) * 2);
+    gscr = NULL; growt = NULL;
     bl_scr = bl_pat = fakecust = NULL; bl_rows = NULL;
+}
+
+static void guard_on(int on)
+{
+    k_blit_init(&bc);
+    if (on) k_blit_guard(gscr, growt, GB, GBPR);
 }
 
 static void own(void) { OwnBlitter(); WaitBlit(); blit_owned = 1; }
@@ -159,26 +175,6 @@ static void fill_new(const short *p0, const short *p1, const short *p2, const UL
     x3[0] = p0[0]; y3[0] = p0[1]; x3[1] = p1[0]; y3[1] = p1[1]; x3[2] = p2[0]; y3[2] = p2[1];
     tri_quad(x3, y3, qx, qy);
     cpu_poly(qx, qy, pw);
-}
-
-/* M2's pipelined path: k_blit_list over n triangles, the CPU for each one it stops at */
-static void fill_list(const KTri *kl, int n, const UWORD *const *pwp)
-{
-    int t = 0;
-    while (t < n) {
-        int c = k_blit_list(kl + t, n - t);
-        t += c;
-        if (c) blit_pending = 1;
-        if (t < n) {
-            short x3[3], y3[3], qx[4], qy[4];
-            int j;
-            for (j = 0; j < 3; j++) { x3[j] = kl[t].p[j][0]; y3[j] = kl[t].p[j][1]; }
-            tri_quad(x3, y3, qx, qy);
-            n_declined++;
-            cpu_poly(qx, qy, pwp[t]);
-            t++;
-        }
-    }
 }
 
 /* ---------------------------------------------------------------- helpers */
@@ -386,24 +382,10 @@ static void kb_fill(void)
                     ULONG t0, w0;
                     long t;
                     n_declined = n_cpu = 0;
-                    if (!real && meth) k_blit_init(&bcf);
+                    if (meth == 2) guard_on(1);
+                    if (!real && meth) { k_blit_init(&bcf); if (meth == 2) k_blit_guard(gscr, growt, GB, GBPR); }
                     w0 = kb_waits;
                     t0 = now_ticks();
-                    if (meth == 2) {
-                        static KTri kl[50];
-                        static const UWORD *pwp[50];
-                        for (i = 0; i < n; i += 50) {
-                            int k, m = n - i < 50 ? n - i : 50;
-                            for (k = 0; k < m; k++) {
-                                int j = (i + k) & (NT - 1), pen = 1 + ((i + k) & 7);
-                                kl[k].p[0] = tv[c][j][0]; kl[k].p[1] = tv[c][j][1]; kl[k].p[2] = tv[c][j][2];
-                                kl[k].pen = krflat[pen];
-                                pwp[k] = &pwflat[pen][0][0];
-                            }
-                            if (real) { own(); k_blit_begin(); fill_list(kl, m, pwp); disown(); }
-                            else { k_blit_begin(); k_blit_list(kl, m); }
-                        }
-                    } else
                     for (i = 0; i < n; i++) {
                         int j = i & (NT - 1), pen = 1 + (i & 7);
                         if (real) {
@@ -424,9 +406,9 @@ static void kb_fill(void)
                     disown();
                     WaitBlit();
                     t = tdiff(t0);
-                    if (!real && meth) k_blit_init(&bc);
+                    if (meth) guard_on(0);
                     pr("   area %ld (%q px) %s %s%s: %ld tris in %ld ticks = %q us/tri%s\n", (long)areas[c], tpix[c] * 10 / NT,
-                       meth == 2 ? "k_blit_list" : meth ? "k_blit_tri " : "blit_quad  ", real ? "real    " : "CPU only", d ? " dither" : "", (long)n, t,
+                       meth == 2 ? "k_blit_tri+guard" : meth ? "k_blit_tri      " : "blit_quad       ", real ? "real    " : "CPU only", d ? " dither" : "", (long)n, t,
                        us10(t, n), n_declined ? " DECLINED SOME" : "");
                     pr("R kfill a=%ld pix10=%ld meth=%ld real=%ld dith=%ld n=%ld ticks=%ld declined=%ld waits=%ld\n",
                        (long)areas[c], tpix[c] * 10 / NT, (long)meth, (long)real, (long)d, (long)n, t, n_declined,
@@ -441,8 +423,8 @@ static void kb_report(void)
 {
     int f, i, nf = 60, per = 25;
     long ndiff = 0, declined = 0;
-    ULONG cso = 0x01234567UL, csn = 0x01234567UL, csl = 0x01234567UL;
-    long ndiffl = 0;
+    ULONG cso = 0x01234567UL, csn = 0x01234567UL;
+    long ndiffg = 0;
     rs = 0xC0FFEEUL;
     pr("\n4. KREPORT: %ld frames of %ld random overlapping triangles, blit_quad vs k_blit_tri on the blitter\n", (long)nf, (long)per);
     for (f = 0; f < nf; f++) {
@@ -483,31 +465,76 @@ static void kb_report(void)
         b = sum_buf(back, 0);
         csn = sum_buf(back, csn);
         if (a != b) { if (ndiff < 5) pr("   frame %ld differs: %x vs %x\n", (long)f, a, b); ndiff++; }
-        {
-            static KTri kl[25];
-            static const UWORD *pwp[25];
-            ULONG c3;
-            for (i = 0; i < per; i++) {
-                kl[i].p[0] = v[i][0]; kl[i].p[1] = v[i][1]; kl[i].p[2] = v[i][2];
-                kl[i].pen = dith[i] ? krdith[pen[i]] : krflat[pen[i]];
-                pwp[i] = dith[i] ? &pwdith[pen[i]][0][0] : &pwflat[pen[i]][0][0];
+    }
+    {   /* the guard band: blit_quad in a (SW + 2 GB) x (SH + 2 GB) chip buffer, cropped */
+        long gsz = (long)GBPR * GH, ndg = 0, nclip = 0;
+        UBYTE *big = (UBYTE *)AllocMem(4 * gsz, MEMF_CHIP | MEMF_CLEAR);
+        UBYTE *bscr = (UBYTE *)AllocMem(gsz + GBPR, MEMF_CHIP | MEMF_CLEAR);
+        UBYTE *bpat = (UBYTE *)AllocMem(gsz + GBPR, MEMF_CHIP);
+        static BlitCfg bb;
+        ULONG csg = 0x01234567UL, csb = 0x01234567UL;
+        int p, y;
+        if (big && bscr && bpat) {
+            for (y = 0; y <= GH; y++) {
+                int x;
+                for (x = 0; x < GBPR / 2; x++) ((UWORD *)(bpat + (long)y * GBPR))[x] = (y & 1) ? 0x5555 : 0xAAAA;
             }
-            clear_back_cpu();
-            own();
-            k_blit_begin();
-            fill_list(kl, per, pwp);
-            disown();
-            c3 = sum_buf(back, 0);
-            csl = sum_buf(back, csl);
-            if (a != c3) { if (ndiffl < 5) pr("   frame %ld differs (k_blit_list): %x vs %x\n", (long)f, a, c3); ndiffl++; }
-        }
+            bb = bc;
+            for (p = 0; p < 4; p++) bb.planes[p] = big + p * gsz;
+            bb.scratch = bscr; bb.pattern = bpat; bb.dummy = bscr + gsz; bb.rowtab = growt;
+            bb.bpr = GBPR; bb.w = SW + 2 * GB; bb.h = GH;
+            for (f = 0; f < 30; f++) {
+                static short v[25][3][2];
+                static int pen[25];
+                ULONG a, b;
+                for (i = 0; i < per; i++) {
+                    int j, s = (i & 3) == 0 ? 150 : (i & 3) == 1 ? 60 : (i & 3) == 2 ? 20 : 4;
+                    int cx = rr(-GB - 10, SW + GB + 10), cy = rr(-GB - 10, SH + GB + 10);
+                    for (j = 0; j < 3; j++) { v[i][j][0] = (short)(cx + rr(-s, s)); v[i][j][1] = (short)(cy + rr(-s, s)); }
+                    pen[i] = 1 + (int)(rnd() % 8);
+                }
+                for (p = 0; p < 4; p++) { long k; for (k = 0; k < gsz / 4; k++) ((ULONG *)(big + p * gsz))[k] = 0; }
+                own();
+                for (i = 0; i < per; i++) {
+                    short x3[3], y3[3], qx[4], qy[4];
+                    int j;
+                    for (j = 0; j < 3; j++) { x3[j] = (short)(v[i][j][0] + GB); y3[j] = (short)(v[i][j][1] + GB); }
+                    tri_quad(x3, y3, qx, qy);
+                    if (blit_quad(qx, qy, &pwflat[pen[i]][0][0], &bb)) ndg++;
+                    else for (j = 0; j < 3; j++) if ((unsigned)v[i][j][0] >= SW || (unsigned)v[i][j][1] >= SH) { nclip++; break; }
+                }
+                disown();
+                a = 0;
+                for (p = 0; p < 4; p++)
+                    for (y = 0; y < SH; y++) {
+                        const UWORD *q = (const UWORD *)(big + p * gsz + (long)(y + GB) * GBPR + GB / 8);
+                        int x;
+                        for (x = 0; x < SW / 16; x++) { a = ((a << 5) | (a >> 27)) ^ q[x]; a += 0x9E37UL; }
+                    }
+                clear_back_cpu();
+                guard_on(1);
+                own();
+                k_blit_begin();
+                for (i = 0; i < per; i++) k_blit_tri(v[i][0], v[i][1], v[i][2], krflat[pen[i]]);
+                disown();
+                guard_on(0);
+                b = sum_buf(back, 0);
+                csg = csg * 31 + a; csb = csb * 31 + b;
+                if (a != b) { if (ndiffg < 5) pr("   guard frame %ld differs: %x vs %x\n", (long)f, a, b); ndiffg++; }
+            }
+            pr("   guard band %ld px: 750 triangles across the screen edges (%ld of them clipped, %ld declined by both),"
+               " %ld frames differ; checksums blit_quad (big buffer, cropped) %x, k_blit_tri + band %x: %s\n",
+               (long)GB, nclip, ndg, ndiffg, csg, csb, ndiffg ? "FAIL" : "PASS");
+            pr("R kguard tris=750 clipped=%ld declined=%ld diff=%ld csold=%x csnew=%x\n", nclip, ndg, ndiffg, csg, csb);
+        } else pr("   guard band check: no chip memory\n");
+        if (big) FreeMem(big, 4 * gsz);
+        if (bscr) FreeMem(bscr, gsz + GBPR);
+        if (bpat) FreeMem(bpat, gsz + GBPR);
     }
     shot("kreport");
     pr("   %ld triangles, %ld declined (CPU in both), %ld frames differ; checksums blit_quad %x, k_blit_tri %x: %s\n",
        (long)nf * per, declined, ndiff, cso, csn, ndiff ? "FAIL" : "PASS");
-    pr("   k_blit_list: %ld frames differ, checksum %x: %s\n", ndiffl, csl, ndiffl ? "FAIL" : "PASS");
-    pr("R kreport tris=%ld frames=%ld declined=%ld diff=%ld csold=%x csnew=%x difflist=%ld cslist=%x\n", (long)nf * per, (long)nf,
-       declined, ndiff, cso, csn, ndiffl, csl);
+    pr("R kreport tris=%ld frames=%ld declined=%ld diff=%ld csold=%x csnew=%x\n", (long)nf * per, (long)nf, declined, ndiff, cso, csn);
     clear_back_cpu();
 }
 
@@ -579,7 +606,7 @@ typedef struct {
 } Fish;
 static Fish fish[8];
 static int nfish;
-static long st_dirty, st_vis, st_area, st_frames, st_tris, st_verts, st_merge, st_samepen, st_tiny4, st_tiny16;
+static long st_vis, st_area, st_frames, st_tris, st_verts, st_merge, st_samepen, st_tiny4, st_tiny16;
 static int stats_on;
 
 /* M0's creatures and positions; three = shark, dolphin, whale (M0's fish 0, 3 and 4) */
@@ -650,36 +677,14 @@ static int shares_edge(const Mesh *m, int a, int b)
 
 /* variants: 0 C (M0: deform, xform_project, cull_shade, tri_quad + blit_quad), 1 asm math
  * (k_deform, k_xform with the table, k_cull) + blit_quad, 2 C math + k_blit_tri, 3 all kernels */
-static const char *const vname[6] = {"C (M0 pipeline)", "asm math (k_deform, k_xform, k_cull) + blit_quad", "C math + k_blit_tri", "all kernels (k_blit_tri)", "all kernels (k_blit_list)", "k_blit_list + dirty-rectangle clear"};
-
-/* variant 5: clear only the rectangle the creatures covered when this buffer was last drawn
- * (from the projected vertices, so every drawn pixel is inside it): four D-only blits, one per
- * plane, the CPU waits between them; the first frame of each buffer clears all of it */
-static short dbox[2][4];
-static int dvalid[2];
-static void rect_clear(int k)
-{
-    struct Custom *cu = (struct Custom *)0xDFF000;
-    int w0 = dbox[k][0] >> 4, w1 = dbox[k][2] >> 4, words = w1 - w0 + 1, rows = dbox[k][3] - dbox[k][1] + 1, p;
-    if (dbox[k][2] < dbox[k][0] || dbox[k][3] < dbox[k][1]) return;
-    for (p = 0; p < 4; p++) {
-        WaitBlit();
-        cu->bltcon0 = 0x0100;
-        cu->bltcon1 = 0;
-        cu->bltdmod = (short)(SW / 8 - 2 * words);
-        cu->bltdpt = sbuf[k] + p * PLSZ + (long)dbox[k][1] * (SW / 8) + w0 * 2;
-        cu->bltsize = (UWORD)((rows << 6) | words);
-    }
-}
+static const char *const vname[5] = {"C (M0 pipeline)", "asm math (k_deform, k_xform, k_cull) + blit_quad", "C math + k_blit_tri", "all kernels", "all kernels + guard band"};
 
 static void scene_frame(int var)
 {
     static short rx[MAXCV], ry[MAXCV], rz[MAXCV], xyz[MAXCV * 3];
     static UBYTE fo[8];
-    int i, j, first = 1, km = var & 1 || var >= 4, kf = var & 2 || var >= 4, kl_ = var >= 4;
-    short nb[4] = {SW, SH, -1, -1};
-    if (var == 5 && dvalid[back]) { own(); k_blit_begin(); first = 0; rect_clear(back); }
-    else BltClear(sbuf[back], 4 * PLSZ, 0);
+    int i, j, first = 1, km = var & 1 || var == 4, kf = var & 2 || var == 4;
+    BltClear(sbuf[back], 4 * PLSZ, 0);
     for (i = 0; i < nfish; i++) {
         Fish *f = &fish[i];
         f->tz = (short)(f->cz + ((sintab[f->ang] * (long)f->rad) >> 14));
@@ -706,14 +711,6 @@ static void scene_frame(int var)
             kmat(mk);
             k_xform(&dv[0][0], m->nv, mk, (long)tx_ * 256, (long)ty_ * 256, (long)(DIST - f->tz) * 256, FOCAL, CX, CY, xyz);
             n = k_cull(xyz, &m->tri[0][0], &m->nrm[0][0], m->np, lobj, shade_pen, vt, vk, vp);
-            if (var == 5)
-                for (k = 0; k < m->nv; k++) {
-                    short x = xyz[3 * k], y = xyz[3 * k + 1];
-                    if (x < nb[0]) nb[0] = x;
-                    if (x > nb[2]) nb[2] = x;
-                    if (y < nb[1]) nb[1] = y;
-                    if (y > nb[3]) nb[3] = y;
-                }
         } else {
             deform(m, dv, f->phase, f->thrash);
             xform_project((const short (*)[3])dv, m->nv, tx_, ty_, f->tz, rx, ry, rz);
@@ -725,19 +722,6 @@ static void scene_frame(int var)
             own();
             if (kf) k_blit_begin();
             first = 0;
-        }
-        if (kl_) {                      /* the list path: build it, one call (CPU for declined ones) */
-            static KTri kl[MAXCP];
-            static const UWORD *pwp[MAXCP];
-            for (k = 0; k < n; k++) {
-                int t = vt[ord[k]], pen = vp[ord[k]];
-                kl[k].p[0] = xyz + 3 * m->tri[t][0]; kl[k].p[1] = xyz + 3 * m->tri[t][1];
-                kl[k].p[2] = xyz + 3 * m->tri[t][2]; kl[k].pen = krflat[pen];
-                pwp[k] = &pwflat[pen][0][0];
-            }
-            fill_list(kl, n, pwp);
-            if (stats_on) { st_vis += n; st_tris += m->np; st_verts += m->nv; }
-            continue;
         }
         for (k = 0; k < n; k++) {
             int t = vt[ord[k]], pen = vp[ord[k]];
@@ -773,15 +757,6 @@ static void scene_frame(int var)
     }
     if (first) WaitBlit();
     disown();
-    if (var == 5) {
-        if (nb[0] < 0) nb[0] = 0;
-        if (nb[1] < 0) nb[1] = 0;
-        if (nb[2] > SW - 1) nb[2] = SW - 1;
-        if (nb[3] > SH - 1) nb[3] = SH - 1;
-        for (i = 0; i < 4; i++) dbox[back][i] = nb[i];
-        dvalid[back] = 1;
-        if (stats_on) st_dirty += (long)(nb[2] - nb[0] + 1) * (nb[3] - nb[1] + 1);
-    } else dvalid[0] = dvalid[1] = 0;
     if (stats_on) st_frames++;
 }
 
@@ -791,7 +766,6 @@ static void scene_run(int lod, int three, int var, int live_frames)
     long t, i, vb0, dvb;
     static SwapLog lg;
     scene_setup(lod, three);
-    st_dirty = 0;
     st_vis = st_area = st_frames = st_tris = st_verts = st_merge = st_samepen = st_tiny4 = st_tiny16 = 0;
     n_declined = n_cpu = 0;
     stats_on = 1;
@@ -804,10 +778,6 @@ static void scene_run(int lod, int three, int var, int live_frames)
     pr("R kscenestat lod=%ld fish=%ld var=%ld tris=%ld verts=%ld vis10=%ld area=%ld declined10=%ld samepen10=%ld merge10=%ld tiny4x10=%ld tiny16x10=%ld\n",
        (long)lod, (long)nfish, (long)var, st_tris / 20, st_verts / 20, st_vis * 10 / 20, st_area / 2 / 20,
        n_declined * 10 / 20, st_samepen * 10 / 20, st_merge * 10 / 20, st_tiny4 * 10 / 20, st_tiny16 * 10 / 20);
-    if (var == 5) {
-        pr("   dirty rectangle: %ld pixels per buffer (of %ld)\n", st_dirty / 20, (long)SW * SH);
-        pr("R kscenedirty lod=%ld fish=%ld px=%ld\n", (long)lod, (long)nfish, st_dirty / 20);
-    }
     t0 = now_ticks();
     for (i = 0; i < 20; i++) { scene_tick(); scene_frame(var); }
     t = tdiff(t0);
@@ -840,15 +810,17 @@ static int kscene(void)
     if (!disp_open(pal) || !fill_init()) { pr("FAIL: display or filler set-up\n"); return 0; }
     k_recip_init(FOCAL);
     pr("display: 320x200x4 custom screen, swap by %s\n", swap_scroll ? "ScrollVPort" : "MakeScreen+RethinkDisplay");
-    for (var = 0; var < 6; var++) {
+    for (var = 0; var < 5; var++) {
+        if (var == 4) guard_on(1);
         scene_run(2, 1, var, 80);
         if (var == 0) shot("kscene-3-c");
-        if (var == 4) shot("kscene-3-k");
+        if (var == 4) shot("kscene-3-g");
     }
     scene_run(2, 0, 0, 60);
     scene_run(2, 0, 4, 60);
     shot("kscene-5-k");
     scene_run(1, 1, 4, 60);
+    guard_on(0);
     pr("\nKSCENE done\n");
     return 1;
 }

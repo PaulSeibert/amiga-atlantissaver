@@ -18,6 +18,7 @@
 #include <graphics/gfx.h>
 #include <graphics/gfxbase.h>
 #include <graphics/view.h>
+#include <hardware/custom.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/intuition.h>
@@ -578,7 +579,7 @@ typedef struct {
 } Fish;
 static Fish fish[8];
 static int nfish;
-static long st_vis, st_area, st_frames, st_tris, st_verts, st_merge, st_samepen, st_tiny4, st_tiny16;
+static long st_dirty, st_vis, st_area, st_frames, st_tris, st_verts, st_merge, st_samepen, st_tiny4, st_tiny16;
 static int stats_on;
 
 /* M0's creatures and positions; three = shark, dolphin, whale (M0's fish 0, 3 and 4) */
@@ -649,14 +650,36 @@ static int shares_edge(const Mesh *m, int a, int b)
 
 /* variants: 0 C (M0: deform, xform_project, cull_shade, tri_quad + blit_quad), 1 asm math
  * (k_deform, k_xform with the table, k_cull) + blit_quad, 2 C math + k_blit_tri, 3 all kernels */
-static const char *const vname[5] = {"C (M0 pipeline)", "asm math (k_deform, k_xform, k_cull) + blit_quad", "C math + k_blit_tri", "all kernels (k_blit_tri)", "all kernels (k_blit_list)"};
+static const char *const vname[6] = {"C (M0 pipeline)", "asm math (k_deform, k_xform, k_cull) + blit_quad", "C math + k_blit_tri", "all kernels (k_blit_tri)", "all kernels (k_blit_list)", "k_blit_list + dirty-rectangle clear"};
+
+/* variant 5: clear only the rectangle the creatures covered when this buffer was last drawn
+ * (from the projected vertices, so every drawn pixel is inside it): four D-only blits, one per
+ * plane, the CPU waits between them; the first frame of each buffer clears all of it */
+static short dbox[2][4];
+static int dvalid[2];
+static void rect_clear(int k)
+{
+    struct Custom *cu = (struct Custom *)0xDFF000;
+    int w0 = dbox[k][0] >> 4, w1 = dbox[k][2] >> 4, words = w1 - w0 + 1, rows = dbox[k][3] - dbox[k][1] + 1, p;
+    if (dbox[k][2] < dbox[k][0] || dbox[k][3] < dbox[k][1]) return;
+    for (p = 0; p < 4; p++) {
+        WaitBlit();
+        cu->bltcon0 = 0x0100;
+        cu->bltcon1 = 0;
+        cu->bltdmod = (short)(SW / 8 - 2 * words);
+        cu->bltdpt = sbuf[k] + p * PLSZ + (long)dbox[k][1] * (SW / 8) + w0 * 2;
+        cu->bltsize = (UWORD)((rows << 6) | words);
+    }
+}
 
 static void scene_frame(int var)
 {
     static short rx[MAXCV], ry[MAXCV], rz[MAXCV], xyz[MAXCV * 3];
     static UBYTE fo[8];
-    int i, j, first = 1, km = var & 1 || var == 4, kf = var & 2 || var == 4, kl_ = var == 4;
-    BltClear(sbuf[back], 4 * PLSZ, 0);
+    int i, j, first = 1, km = var & 1 || var >= 4, kf = var & 2 || var >= 4, kl_ = var >= 4;
+    short nb[4] = {SW, SH, -1, -1};
+    if (var == 5 && dvalid[back]) { own(); k_blit_begin(); first = 0; rect_clear(back); }
+    else BltClear(sbuf[back], 4 * PLSZ, 0);
     for (i = 0; i < nfish; i++) {
         Fish *f = &fish[i];
         f->tz = (short)(f->cz + ((sintab[f->ang] * (long)f->rad) >> 14));
@@ -683,6 +706,14 @@ static void scene_frame(int var)
             kmat(mk);
             k_xform(&dv[0][0], m->nv, mk, (long)tx_ * 256, (long)ty_ * 256, (long)(DIST - f->tz) * 256, FOCAL, CX, CY, xyz);
             n = k_cull(xyz, &m->tri[0][0], &m->nrm[0][0], m->np, lobj, shade_pen, vt, vk, vp);
+            if (var == 5)
+                for (k = 0; k < m->nv; k++) {
+                    short x = xyz[3 * k], y = xyz[3 * k + 1];
+                    if (x < nb[0]) nb[0] = x;
+                    if (x > nb[2]) nb[2] = x;
+                    if (y < nb[1]) nb[1] = y;
+                    if (y > nb[3]) nb[3] = y;
+                }
         } else {
             deform(m, dv, f->phase, f->thrash);
             xform_project((const short (*)[3])dv, m->nv, tx_, ty_, f->tz, rx, ry, rz);
@@ -742,6 +773,15 @@ static void scene_frame(int var)
     }
     if (first) WaitBlit();
     disown();
+    if (var == 5) {
+        if (nb[0] < 0) nb[0] = 0;
+        if (nb[1] < 0) nb[1] = 0;
+        if (nb[2] > SW - 1) nb[2] = SW - 1;
+        if (nb[3] > SH - 1) nb[3] = SH - 1;
+        for (i = 0; i < 4; i++) dbox[back][i] = nb[i];
+        dvalid[back] = 1;
+        if (stats_on) st_dirty += (long)(nb[2] - nb[0] + 1) * (nb[3] - nb[1] + 1);
+    } else dvalid[0] = dvalid[1] = 0;
     if (stats_on) st_frames++;
 }
 
@@ -751,6 +791,7 @@ static void scene_run(int lod, int three, int var, int live_frames)
     long t, i, vb0, dvb;
     static SwapLog lg;
     scene_setup(lod, three);
+    st_dirty = 0;
     st_vis = st_area = st_frames = st_tris = st_verts = st_merge = st_samepen = st_tiny4 = st_tiny16 = 0;
     n_declined = n_cpu = 0;
     stats_on = 1;
@@ -763,6 +804,10 @@ static void scene_run(int lod, int three, int var, int live_frames)
     pr("R kscenestat lod=%ld fish=%ld var=%ld tris=%ld verts=%ld vis10=%ld area=%ld declined10=%ld samepen10=%ld merge10=%ld tiny4x10=%ld tiny16x10=%ld\n",
        (long)lod, (long)nfish, (long)var, st_tris / 20, st_verts / 20, st_vis * 10 / 20, st_area / 2 / 20,
        n_declined * 10 / 20, st_samepen * 10 / 20, st_merge * 10 / 20, st_tiny4 * 10 / 20, st_tiny16 * 10 / 20);
+    if (var == 5) {
+        pr("   dirty rectangle: %ld pixels per buffer (of %ld)\n", st_dirty / 20, (long)SW * SH);
+        pr("R kscenedirty lod=%ld fish=%ld px=%ld\n", (long)lod, (long)nfish, st_dirty / 20);
+    }
     t0 = now_ticks();
     for (i = 0; i < 20; i++) { scene_tick(); scene_frame(var); }
     t = tdiff(t0);
@@ -795,7 +840,7 @@ static int kscene(void)
     if (!disp_open(pal) || !fill_init()) { pr("FAIL: display or filler set-up\n"); return 0; }
     k_recip_init(FOCAL);
     pr("display: 320x200x4 custom screen, swap by %s\n", swap_scroll ? "ScrollVPort" : "MakeScreen+RethinkDisplay");
-    for (var = 0; var < 5; var++) {
+    for (var = 0; var < 6; var++) {
         scene_run(2, 1, var, 80);
         if (var == 0) shot("kscene-3-c");
         if (var == 4) shot("kscene-3-k");

@@ -2,6 +2,7 @@
 """M0 spike: per-unit costs and the frame model from the recorded runs.
 
     spike/model.py [results/k13 results/k31 ...]   -> prints the tables (results/model.txt)
+    spike/model.py --m2 results/k13-run1 results/k13-<m2 run>   -> M2 kernels (results/kmodel-*.txt)
 
 Reads the "R key=value" lines of atl-bench-<tag>.txt and atl-scene-<tag>.txt. All costs are
 microseconds on the machine of that run; 1 tick = 1/50 s = 20000 us (DateStamp, Rubik's method).
@@ -276,5 +277,169 @@ def budget(c, ov):
                       f" (~{out[0] * VISF:.0f} drawn), CPU P <= {out[1]:4d} (~{out[1] * VISF:.0f} drawn)")
 
 
+# ==================================================================== M2: the assembly kernels
+# spike/model.py --m2 M0DIR M2DIR: M0's measured sort, clear, Own/Disown and swap (atlcost BENCH
+# in M0DIR) with M2's measured transform, deformation, cull and fill costs (atlkern KBENCH in
+# M2DIR, files atk-kbench-<tag>.txt / atk-kscene-<tag>.txt), the kernel scene validation and
+# the triangle budget of the 3-creature default scene (D1).
+M2_SCENE3 = [("shark", 23, 18, 18), ("dolphin", 44, 35, 27), ("whale", 39, 31, 26)]
+VNAME = {0: "C (M0 pipeline)", 1: "asm math + blit_quad", 2: "C math + k_blit_tri", 3: "all kernels, k_blit_tri",
+         4: "all kernels, k_blit_list"}
+
+
+class M2:
+    def __init__(self, m0, d):
+        tag = os.path.basename(d.rstrip("/")).split("-")[0]
+        self.m0 = m0
+        b = rlines(os.path.join(d, f"atk-kbench-{tag}.txt"))
+        self.scene = rlines(os.path.join(d, f"atk-kscene-{tag}.txt"))
+        g = {}
+        for r in b:
+            g.setdefault(r["_"], []).append(r)
+        self.g = g
+        self.xf = {}
+        for meth in (0, 1, 2):
+            rows = [r for r in g.get("kxform", []) if r["meth"] == meth]
+            if rows:
+                self.xf[meth] = linfit([r["n"] for r in rows], [r["ticks"] * TICK / r["iters"] for r in rows])
+        self.deform = {}
+        for r in g.get("kdeform", []):
+            self.deform[(r["kind"], r["meth"])] = (r["nmut"], r["ticks"] * TICK / r["iters"])
+        self.cull = {}
+        for meth in (0, 1):
+            rows = [r for r in g.get("kcull", []) if r["meth"] == meth]
+            if rows:
+                self.cull[meth] = linfit([r["m"] for r in rows], [r["ticks"] * TICK / r["iters"] for r in rows])
+        self.fill = {}
+        self.fill_rows = []
+        for meth in (0, 1, 2):
+            for real in (1, 0):
+                for dith in (0, 1):
+                    rows = [r for r in g.get("kfill", []) if r["meth"] == meth and r["real"] == real and r["dith"] == dith]
+                    if not rows:
+                        continue
+                    px = [r["pix10"] / 10.0 for r in rows]
+                    us = [r["ticks"] * TICK / r["n"] for r in rows]
+                    self.fill[(meth, real, dith)] = linfit(px, us)
+                    for p, u, r in zip(px, us, rows):
+                        self.fill_rows.append((meth, real, dith, r["a"], p, u, r["waits"] / r["n"]))
+        self.checks = {k: g.get(k, []) for k in ("kxcheck", "kdcheck", "kccheck", "kreport")}
+
+    def dvert(self, meth):
+        v = [us / n for (kind, m), (n, us) in self.deform.items() if m == meth]
+        return sum(v) / len(v)
+
+    def creature(self, P, V, nvis, area, nmut, kern):
+        """kern: dict of which kernels: xform (0 C, 2 asm table), deform, cull (0/1), fill (0, 1, 2)"""
+        t = {}
+        t["deform"] = self.dvert(kern["deform"]) * nmut
+        a, b = self.xf[kern["xform"]]
+        t["xform"] = a + b * V
+        a, b = self.cull[kern["cull"]]
+        t["cull"] = a + b * P
+        t["sort"] = self.m0.sort_cost(nvis)
+        a, b = self.fill[(kern["fill"], 1, 0)]
+        t["fill"] = a * nvis + b * area
+        return t
+
+    def frame(self, fishes, kern):
+        parts = {"deform": 0, "xform": 0, "cull": 0, "sort": 0, "fill": 0}
+        first = None
+        for f in fishes:
+            t = self.creature(*f, kern=kern)
+            if first is None:
+                first = t["deform"] + t["xform"] + t["cull"] + t["sort"]
+            for k in parts:
+                parts[k] += t[k]
+        parts["clear"] = max(0.0, self.m0.clear["bltclear"] - first)
+        parts["own"] = self.m0.own
+        return sum(parts.values()), parts
+
+
+KERN = {0: dict(xform=0, deform=0, cull=0, fill=0), 1: dict(xform=2, deform=1, cull=1, fill=0),
+        2: dict(xform=0, deform=0, cull=0, fill=1), 3: dict(xform=2, deform=1, cull=1, fill=1),
+        4: dict(xform=2, deform=1, cull=1, fill=2)}
+
+
+def m2_main(m0dir, d):
+    m0 = Costs(m0dir)
+    c = M2(m0, d)
+    print(f"==================== M2 kernels, {os.path.basename(d.rstrip('/'))} (M0 costs from {os.path.basename(m0dir.rstrip('/'))})")
+    for k, rows in c.checks.items():
+        for r in rows:
+            print(f"   check {k}: " + " ".join(f"{a}={b}" for a, b in r.items() if a != "_"))
+    print("1. transform + project (fit: us per call + us per vertex)")
+    for meth, name in ((0, "C xform_project"), (1, "k_xform, divs.w"), (2, "k_xform, table")):
+        if meth in c.xf:
+            a, b = c.xf[meth]
+            print(f"   {name:18s} {a:6.0f} + {b:6.1f} us/vertex")
+    print("2. deformation per creature (us): " + ", ".join(
+        f"{'whale' if k else 'shark'} {n} mutable {'asm' if m else 'C'} {us:.0f}" for (k, m), (n, us) in sorted(c.deform.items()))
+          + f"; per mutable vertex C {c.dvert(0):.1f}, asm {c.dvert(1):.1f}")
+    print("2b. cull + shade + key (fit: us per call + us per triangle)")
+    for meth, name in ((0, "C cull_shade"), (1, "k_cull")):
+        if meth in c.cull:
+            a, b = c.cull[meth]
+            print(f"   {name:18s} {a:6.0f} + {b:6.1f} us/triangle")
+    print("3. triangle fill (us per triangle): filler  real/CPU-only  pens  area  pixels  us  blitter polls/tri")
+    names = {0: "blit_quad  ", 1: "k_blit_tri ", 2: "k_blit_list"}
+    for meth, real, dith, a, p, u, w in c.fill_rows:
+        print(f"   {names[meth]} {'real' if real else 'CPU '} {'dither' if dith else 'flat  '} {a:4d} {p:6.1f} {u:7.0f}  {w:6.1f}")
+    for (meth, real, dith), (a, b) in sorted(c.fill.items()):
+        print(f"   fit {names[meth]} {'real' if real else 'CPU-only'} {'dither' if dith else 'flat'}: {a:.0f} us + {b:.2f} us/pixel")
+    # scenes
+    stats = {(r["lod"], r["fish"], r["var"]): r for r in c.scene if r["_"] == "kscenestat"}
+    draws = {(r["lod"], r["fish"], r["var"]): r for r in c.scene if r["_"] == "kscenedraw"}
+    lives = {(r["lod"], r["fish"], r["var"]): r for r in c.scene if r["_"] == "kscenelive"}
+    over = [lives[k]["ticks"] * TICK / lives[k]["frames"] - draws[k]["ticks"] * TICK / draws[k]["frames"]
+            for k in lives if k in draws]
+    ov = sum(over) / len(over) if over else SWAP_US
+    print(f"scenes: swap term = live minus draw-only, mean over the scenes: {ov / 1000:.1f} ms")
+    print("   LOD fish variant                         tris  vis  pixels  pred draw ms (parts)  meas draw ms  pred fps  meas fps")
+    for key in sorted(lives):
+        lod, nf, var = key
+        s = stats.get(key)
+        if not s or not s["area"]:                       # the list variant keeps no pixel stats
+            s2 = stats.get((lod, nf, 3)) or s
+            s = dict(s, area=s2["area"], vis10=s2["vis10"])
+        fishes_def = M2_SCENE3 if nf == 3 else [M2_SCENE3[0]] * 3 + M2_SCENE3[1:]
+        if lod == 1:
+            fishes_def = [(n, P * 2 - (1 if n == "shark" else 0), V * 2, m) for n, P, V, m in fishes_def]
+        tris = sum(P for _, P, _, _ in fishes_def)
+        vis_frac = s["vis10"] / 10.0 / s["tris"]
+        fl = [(P, V, P * vis_frac, s["area"] * P / s["tris"], m) for _, P, V, m in fishes_def]
+        pred, parts = c.frame(fl, KERN[var])
+        md = draws[key]["ticks"] * TICK / draws[key]["frames"] / 1000
+        mf = lives[key]["frames"] * 50.0 / lives[key]["ticks"]
+        print(f"   L{lod}  {nf}   {VNAME[var]:30s} {s['tris']:4d} {s['vis10'] / 10:5.1f} {s['area']:6d}  {pred / 1000:6.1f} "
+              f"({', '.join(f'{k} {v / 1000:.1f}' for k, v in parts.items())})  {md:6.1f}  {1e6 / (pred + ov):5.2f}  {mf:5.2f}")
+    # budget for the default scene shape: 3 creatures with the shark/dolphin/whale split
+    print("triangle budget, 3 creatures (shark/dolphin/whale split of D1), V = 0.8 P, 45 % visible, all kernels:")
+    base_pix = None
+    for key in stats:
+        if key[0] == 2 and key[1] == 3 and stats[key]["area"]:
+            base_pix = stats[key]["area"]
+    base_pix = base_pix or 6000
+    split = [23 / 106.0, 44 / 106.0, 39 / 106.0]
+    for pix in (base_pix, 2 * base_pix):
+        for fps in (8, 12):
+            for rule, rl in ((1.0, "frame"), (0.7, "70 % rule")):
+                limit = rule * 1e6 / fps
+                out = []
+                for var in (0, 3, 4):
+                    best = 0
+                    for P in range(6, 1500, 2):
+                        fl = [(P * f, 0.8 * P * f, P * f * VISF, pix * f, 0.56 * P * f) for f in split]
+                        dd, _ = c.frame(fl, KERN[var])
+                        if dd + ov <= limit:
+                            best = P
+                    out.append(best)
+                print(f"   {pix:5d} px {fps:2d} fps ({rl:9s} {limit / 1000:5.1f} ms incl. swap): C P <= {out[0]:4d}, "
+                      f"kernels+k_blit_tri P <= {out[1]:4d} (~{out[1] * VISF:.0f} drawn), kernels+k_blit_list P <= {out[2]:4d} (~{out[2] * VISF:.0f} drawn)")
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 3 and sys.argv[1] == "--m2":
+        m2_main(sys.argv[2], sys.argv[3])
+    else:
+        main()

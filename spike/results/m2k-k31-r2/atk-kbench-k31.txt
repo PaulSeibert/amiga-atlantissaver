@@ -1,0 +1,151 @@
+atlkern KBENCH: exec 40.63 graphics 40.24, chip free 1010208, fast free 735880, AttnFlags 00000000
+R kick=k31 gfx=40
+display: 320x200x4 custom screen, swap by ScrollVPort
+
+1. transform + project per vertex: C (scene.c xform_project), k_xform with divs.w, k_xform with the table
+   check on this machine: k_xform vs k_xform_ref, 64 x 600 vertices (table, then divide): 0 calls differ
+R kxcheck calls=64 bad=0
+   C         N=18: 2660 calls in 442 ticks, 184.6 us/vertex
+R kxform meth=0 n=18 iters=2660 ticks=442
+   C         N=35: 1360 calls in 432 ticks, 181.5 us/vertex
+R kxform meth=0 n=35 iters=1360 ticks=432
+   C         N=75: 640 calls in 431 ticks, 179.6 us/vertex
+R kxform meth=0 n=75 iters=640 ticks=431
+   C         N=150: 320 calls in 429 ticks, 178.8 us/vertex
+R kxform meth=0 n=150 iters=320 ticks=429
+   C         N=300: 160 calls in 428 ticks, 178.3 us/vertex
+R kxform meth=0 n=300 iters=160 ticks=428
+   C         N=600: 80 calls in 427 ticks, 177.9 us/vertex
+R kxform meth=0 n=600 iters=80 ticks=427
+   asm divs  N=18: 2660 calls in 433 ticks, 180.9 us/vertex
+R kxform meth=1 n=18 iters=2660 ticks=433
+   asm divs  N=35: 1360 calls in 417 ticks, 175.2 us/vertex
+R kxform meth=1 n=35 iters=1360 ticks=417
+   asm divs  N=75: 640 calls in 414 ticks, 172.5 us/vertex
+R kxform meth=1 n=75 iters=640 ticks=414
+   asm divs  N=150: 320 calls in 411 ticks, 171.3 us/vertex
+R kxform meth=1 n=150 iters=320 ticks=411
+   asm divs  N=300: 160 calls in 409 ticks, 170.4 us/vertex
+R kxform meth=1 n=300 iters=160 ticks=409
+   asm divs  N=600: 80 calls in 409 ticks, 170.4 us/vertex
+R kxform meth=1 n=600 iters=80 ticks=409
+   asm table N=18: 2660 calls in 371 ticks, 155.0 us/vertex
+R kxform meth=2 n=18 iters=2660 ticks=371
+   asm table N=35: 1360 calls in 357 ticks, 150.0 us/vertex
+R kxform meth=2 n=35 iters=1360 ticks=357
+   asm table N=75: 640 calls in 353 ticks, 147.1 us/vertex
+R kxform meth=2 n=75 iters=640 ticks=353
+   asm table N=150: 320 calls in 350 ticks, 145.8 us/vertex
+R kxform meth=2 n=150 iters=320 ticks=350
+   asm table N=300: 160 calls in 347 ticks, 144.6 us/vertex
+R kxform meth=2 n=300 iters=160 ticks=347
+   asm table N=600: 80 calls in 347 ticks, 144.6 us/vertex
+R kxform meth=2 n=600 iters=80 ticks=347
+
+2. swim deformation: C (scene.c deform) vs k_deform
+   check: k_deform vs deform, 50 calls: 0 differ
+R kdcheck kind=0 bad=0
+   shark C  : 38 mutable vertices: 4000 calls in 285 ticks, 1425.0 us/call
+R kdeform kind=0 meth=0 nmut=38 iters=4000 ticks=285
+   shark asm: 38 mutable vertices: 4000 calls in 195 ticks, 975.0 us/call
+R kdeform kind=0 meth=1 nmut=38 iters=4000 ticks=195
+   check: k_deform vs deform, 50 calls: 0 differ
+R kdcheck kind=1 bad=0
+   whale C  : 64 mutable vertices: 4000 calls in 340 ticks, 1700.0 us/call
+R kdeform kind=1 meth=0 nmut=64 iters=4000 ticks=340
+   whale asm: 64 mutable vertices: 4000 calls in 208 ticks, 1040.0 us/call
+R kdeform kind=1 meth=1 nmut=64 iters=4000 ticks=208
+
+2b. back-face cull + shade + depth key per triangle: C (cull_shade) vs k_cull
+   check: k_cull vs cull3 (C), 16 views: 0 differ
+R kccheck m=50 bad=0
+   M=50 C     : visible avg 22.0, 87.5 us/triangle
+R kcull meth=0 m=50 iters=640 vis=14120 ticks=140
+   M=50 k_cull: visible avg 22.0, 78.1 us/triangle
+R kcull meth=1 m=50 iters=640 vis=14120 ticks=125
+   check: k_cull vs cull3 (C), 16 views: 0 differ
+R kccheck m=100 bad=0
+   M=100 C     : visible avg 42.5, 84.4 us/triangle
+R kcull meth=0 m=100 iters=320 vis=13600 ticks=135
+   M=100 k_cull: visible avg 42.5, 75.6 us/triangle
+R kcull meth=1 m=100 iters=320 vis=13620 ticks=121
+   check: k_cull vs cull3 (C), 16 views: 0 differ
+R kccheck m=200 bad=0
+   M=200 C     : visible avg 85.7, 84.4 us/triangle
+R kcull meth=0 m=200 iters=160 vis=13720 ticks=135
+   M=200 k_cull: visible avg 85.6, 75.6 us/triangle
+R kcull meth=1 m=200 iters=160 vis=13700 ticks=121
+
+3. triangle fill: blit_quad (top vertex repeated, M0) vs k_blit_tri; frames of 50 triangles, pens 1..8
+   class 30: 64 triangles, mean 41.6 pixels
+R triset a=30 pix=2663 n=64
+   class 100: 64 triangles, mean 119.8 pixels
+R triset a=100 pix=7673 n=64
+   class 300: 64 triangles, mean 334.3 pixels
+R triset a=300 pix=21401 n=64
+   class 800: 64 triangles, mean 856.0 pixels
+R triset a=800 pix=54785 n=64
+   area 30 (41.6 px) blit_quad        real    : 2000 tris in 109 ticks = 1090.0 us/tri
+R kfill a=30 pix10=416 meth=0 real=1 dith=0 n=2000 ticks=109 declined=0 waits=0
+   area 30 (41.6 px) k_blit_tri       real    : 2000 tris in 78 ticks = 780.0 us/tri
+R kfill a=30 pix10=416 meth=1 real=1 dith=0 n=2000 ticks=78 declined=0 waits=12586
+   area 30 (41.6 px) k_blit_tri       real     dither: 2000 tris in 81 ticks = 810.0 us/tri
+R kfill a=30 pix10=416 meth=1 real=1 dith=1 n=2000 ticks=81 declined=0 waits=15002
+   area 30 (41.6 px) k_blit_tri+guard real    : 2000 tris in 86 ticks = 860.0 us/tri
+R kfill a=30 pix10=416 meth=2 real=1 dith=0 n=2000 ticks=86 declined=0 waits=12545
+   area 30 (41.6 px) blit_quad        CPU only: 2000 tris in 84 ticks = 840.0 us/tri
+R kfill a=30 pix10=416 meth=0 real=0 dith=0 n=2000 ticks=84 declined=0 waits=0
+   area 30 (41.6 px) k_blit_tri       CPU only: 2000 tris in 64 ticks = 640.0 us/tri
+R kfill a=30 pix10=416 meth=1 real=0 dith=0 n=2000 ticks=64 declined=0 waits=0
+   area 30 (41.6 px) k_blit_tri+guard CPU only: 2000 tris in 71 ticks = 710.0 us/tri
+R kfill a=30 pix10=416 meth=2 real=0 dith=0 n=2000 ticks=71 declined=0 waits=0
+   area 100 (119.8 px) blit_quad        real    : 1600 tris in 103 ticks = 1287.5 us/tri
+R kfill a=100 pix10=1198 meth=0 real=1 dith=0 n=1600 ticks=103 declined=0 waits=0
+   area 100 (119.8 px) k_blit_tri       real    : 1600 tris in 76 ticks = 950.0 us/tri
+R kfill a=100 pix10=1198 meth=1 real=1 dith=0 n=1600 ticks=76 declined=0 waits=35559
+   area 100 (119.8 px) k_blit_tri       real     dither: 1600 tris in 80 ticks = 1000.0 us/tri
+R kfill a=100 pix10=1198 meth=1 real=1 dith=1 n=1600 ticks=80 declined=0 waits=41249
+   area 100 (119.8 px) k_blit_tri+guard real    : 1600 tris in 82 ticks = 1025.0 us/tri
+R kfill a=100 pix10=1198 meth=2 real=1 dith=0 n=1600 ticks=82 declined=0 waits=35672
+   area 100 (119.8 px) blit_quad        CPU only: 1600 tris in 68 ticks = 850.0 us/tri
+R kfill a=100 pix10=1198 meth=0 real=0 dith=0 n=1600 ticks=68 declined=0 waits=0
+   area 100 (119.8 px) k_blit_tri       CPU only: 1600 tris in 52 ticks = 650.0 us/tri
+R kfill a=100 pix10=1198 meth=1 real=0 dith=0 n=1600 ticks=52 declined=0 waits=0
+   area 100 (119.8 px) k_blit_tri+guard CPU only: 1600 tris in 57 ticks = 712.5 us/tri
+R kfill a=100 pix10=1198 meth=2 real=0 dith=0 n=1600 ticks=57 declined=0 waits=0
+   area 300 (334.3 px) blit_quad        real    : 1000 tris in 84 ticks = 1680.0 us/tri
+R kfill a=300 pix10=3343 meth=0 real=1 dith=0 n=1000 ticks=84 declined=0 waits=0
+   area 300 (334.3 px) k_blit_tri       real    : 1000 tris in 66 ticks = 1320.0 us/tri
+R kfill a=300 pix10=3343 meth=1 real=1 dith=0 n=1000 ticks=66 declined=0 waits=58828
+   area 300 (334.3 px) k_blit_tri       real     dither: 1000 tris in 71 ticks = 1420.0 us/tri
+R kfill a=300 pix10=3343 meth=1 real=1 dith=1 n=1000 ticks=71 declined=0 waits=66080
+   area 300 (334.3 px) k_blit_tri+guard real    : 1000 tris in 70 ticks = 1400.0 us/tri
+R kfill a=300 pix10=3343 meth=2 real=1 dith=0 n=1000 ticks=70 declined=0 waits=58740
+   area 300 (334.3 px) blit_quad        CPU only: 1000 tris in 43 ticks = 860.0 us/tri
+R kfill a=300 pix10=3343 meth=0 real=0 dith=0 n=1000 ticks=43 declined=0 waits=0
+   area 300 (334.3 px) k_blit_tri       CPU only: 1000 tris in 32 ticks = 640.0 us/tri
+R kfill a=300 pix10=3343 meth=1 real=0 dith=0 n=1000 ticks=32 declined=0 waits=0
+   area 300 (334.3 px) k_blit_tri+guard CPU only: 1000 tris in 35 ticks = 700.0 us/tri
+R kfill a=300 pix10=3343 meth=2 real=0 dith=0 n=1000 ticks=35 declined=0 waits=0
+   area 800 (856.0 px) blit_quad        real    : 600 tris in 75 ticks = 2500.0 us/tri
+R kfill a=800 pix10=8560 meth=0 real=1 dith=0 n=600 ticks=75 declined=0 waits=0
+   area 800 (856.0 px) k_blit_tri       real    : 600 tris in 63 ticks = 2100.0 us/tri
+R kfill a=800 pix10=8560 meth=1 real=1 dith=0 n=600 ticks=63 declined=0 waits=81396
+   area 800 (856.0 px) k_blit_tri       real     dither: 600 tris in 69 ticks = 2300.0 us/tri
+R kfill a=800 pix10=8560 meth=1 real=1 dith=1 n=600 ticks=69 declined=0 waits=91630
+   area 800 (856.0 px) k_blit_tri+guard real    : 600 tris in 66 ticks = 2200.0 us/tri
+R kfill a=800 pix10=8560 meth=2 real=1 dith=0 n=600 ticks=66 declined=0 waits=81294
+   area 800 (856.0 px) blit_quad        CPU only: 600 tris in 25 ticks = 833.3 us/tri
+R kfill a=800 pix10=8560 meth=0 real=0 dith=0 n=600 ticks=25 declined=0 waits=0
+   area 800 (856.0 px) k_blit_tri       CPU only: 600 tris in 19 ticks = 633.3 us/tri
+R kfill a=800 pix10=8560 meth=1 real=0 dith=0 n=600 ticks=19 declined=0 waits=0
+   area 800 (856.0 px) k_blit_tri+guard CPU only: 600 tris in 22 ticks = 733.3 us/tri
+R kfill a=800 pix10=8560 meth=2 real=0 dith=0 n=600 ticks=22 declined=0 waits=0
+
+4. KREPORT: 60 frames of 25 random overlapping triangles, blit_quad vs k_blit_tri on the blitter
+   guard band 64 px: 750 triangles across the screen edges (272 of them clipped, 299 declined by both), 0 frames differ; checksums blit_quad (big buffer, cropped) 06F373C0, k_blit_tri + band 06F373C0: PASS
+R kguard tris=750 clipped=272 declined=299 diff=0 csold=06F373C0 csnew=06F373C0
+   1500 triangles, 23 declined (CPU in both), 0 frames differ; checksums blit_quad 7CF0D702, k_blit_tri 7CF0D702: PASS
+R kreport tris=1500 frames=60 declined=23 diff=0 csold=7CF0D702 csnew=7CF0D702
+
+KBENCH done

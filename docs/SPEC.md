@@ -1,6 +1,6 @@
 # Atlantissaver: SPEC
 
-Status: **specified; milestone M0 (measuring spike) done 8.12.2026, v0.2; implementation (M1) not started.** Written 8.12.2026. This is the contract. If an
+Status: **v0.3, 9.12.2026: milestones M0 (spike), M1 (meshes, reference model) and M2 (C core: simulation, renderer, window and full-screen shell) are built and measured; the 68000 kernels and adaptive LOD are not.** Written 8.12.2026. This is the contract. If an
 approach has to diverge, stop and ask Paul first and change this file in the same commit (add a
 line to the version history). Every number is **measured** (tool, date), **derived** (from a named
 source) or **target** (to be measured). Section 9 now holds the M0 measurements (WinUAE cycle-exact A500 KS1.3 and KS3.1; raw results in
@@ -147,7 +147,14 @@ tool, not shipped) reads the original C source files and emits `build/meshes.c` 
 |---|---|---|
 | L0 | original polygons, hexagons split to triangles | 1 MB / 68020+ machines, reference tests |
 | L1 | decimated, about half the polygons (M0: 48 / 79 / 90) | one near creature; 1 MB / 68020 machines |
-| L2 | decimated, about a quarter (M0: 24 / 39 / 45), vertex groups kept so the swim wave survives | **default on a stock A500** (D1); far creatures |
+| L2 | decimated, about a quarter (M2 meshes: 24 / 39 / 46 polygons), vertex groups kept so the swim wave survives | **default on a stock A500** (D1); far creatures |
+| L3 | about a tenth (10 / 16 / 16 polygons: shark / whale / dolphin; 9 / 16 / 16 vertices), added in M2 | creatures whose body is under 20 px long (`bodylen * 275 < 20 * depth`); `LOD n` forces one |
+
+M2 counts per level (polygons / triangles / vertices / mutable vertices, `build/mesh/counts.txt`):
+shark L0 97 / 128 / 74 / 38, L1 48 / 52 / 28 / 17, L2 24 / 26 / 15 / 9, L3 10 / 10 / 9 / 6; whale L0 161 / 184 /
+115 / 62, L1 82 / 88 / 49 / 37, L2 39 / 42 / 27 / 21, L3 16 / 16 / 16 / 14; dolphin L0 181 / 211 / 126 / 67, L1 91 /
+102 / 56 / 40, L2 46 / 48 / 30 / 23, L3 16 / 16 / 16 / 14. (The M0 numbers above, 48 / 79 / 90 and 24 / 39 / 45,
+were from the first decimation; these replace them.)
 
 Decimation keeps the **same vertex groups** that the swim animation moves, so the waves look the
 same at every level. Each creature's LOD is chosen **at run time from its distance and the
@@ -199,6 +206,16 @@ visually in M0. (The first draft's "bounding-sphere sorting with intersections" 
   identical whichever vertex is repeated (0 of 1466).
   Flat shading: each polygon's pen from the light dot product (Rubik's light model, same constants
   style).
+- **M2 as built.** Pens: 0 water, 1..8 near (intensity 0.3 to 1.0 of the original's material colour), 9..14
+  the same six steps a third of the way to the water colour (used beyond 140,000 tank units), 15 text. The
+  original's ambient 0.1 would be as dark as the water on a 4-bit palette, so the ladder starts at 0.3
+  (**deviation**; creatures are dim against the darker water bands: a look decision for Paul, one constant).
+  Window mode: a 256 x 160 off-screen bitmap (x doubled on a hires Workbench), focal 220, copied with
+  `BltBitMapRastPort` after `WaitTOF`, pens dithered to the Workbench palette (`nearest_pens`), the title
+  shows the frame rate. Full screen: 320 x 200 x 4, `UCopList` water gradient, blank pointer, any key or mouse
+  click ends it; **no on-screen text** (the frame rate is in the window title and in `BENCH`/`FLICKER`). Only
+  the shark, the dolphin and the mother whale are drawn (D1); the other three sharks and the baby are
+  simulated but never drawn.
 - Double buffering as Rubik: draw into the hidden bitmap, show it with `ScrollVPort` + `WaitTOF` on
   graphics V39+, `MakeScreen` + `RethinkDisplay` below that; swap only between screen top + 8 and
   line 300 minus the longest call seen; `FLICKER` measures it.
@@ -210,7 +227,11 @@ Fixed-point port of `SharkPilot`, `SharkMiss`, `WhalePilot` and the `InitFishs` 
 reproducible. Because the original is per frame at 40 fps, the Amiga advances the simulation in
 **1/50 s ticks** with each per-frame increment scaled by 0.8 (0.020 s / 0.025 s, derived) and,
 like Rubik, catches up at most five ticks per drawn frame, so creatures move at about the original
-real-time speed at any frame rate. The look is calibrated against the original running on the PC
+real-time speed at any frame rate. **M2 measured this and it does not hold on a stock A500** (section 9):
+one tick of the seven creatures costs about 29 ms in C, so five ticks per frame already cost more than the
+frame, and the world runs at about a third of real time. Decision needed (not taken here): assembly
+kernels for `atan2_a`, `hyp_l` and `advance` (M3), a coarser tick (for example 25 Hz with steps x 2), or
+simulating only what is on screen. The look is calibrated against the original running on the PC
 (`xscreensaver` GL hacks in WSL, M0), not against numbers alone.
 
 ## 6. Platform
@@ -276,6 +297,44 @@ stays as a fallback (`NOBLIT`, and non-68000 CPUs where the blitter path is off)
 | Chip RAM | 64,000 bytes buffers + small | derived |
 | Executable | < 80 KB | **target** |
 
+**M2 measured (9.12.2026, `atlantissaver BENCH` and `FLICKER`, WinUAE cycle-exact A500, results in DEVELOPMENT.md).**
+Scene: the shark, the dolphin and the mother whale at fixed poses, all in view (M2 default, D1), 40 frames per timing.
+
+| Case | KS1.3 | KS3.1 |
+|---|---|---|
+| L2, blitter (109 polygons, 53 drawn, 72 vertices) | **7.1 fps** | **7.9 fps** |
+| L2, CPU fill (`NOBLIT`) | 5.4 fps | 5.6 fps |
+| L1, blitter (221 / 107 / 133) | 4.2 fps | 4.6 fps |
+| L0, blitter (439 / 205 / 315) | 2.2 fps | 2.4 fps |
+| L3, blitter (42 / 21 / 41) | 12.5 fps | 14.0 fps |
+| auto LOD (picks L2 for these poses) | 7.0 fps | 7.9 fps |
+
+Time split of one L2 frame (us; KS1.3 / KS3.1): transform + deform 36000 / 36000, clear 13500 / 9500, cull + shade +
+sort 37500 / 34500, fill 54500 / 46500. The 8 fps target is **missed on KS1.3 (7.1) and met on KS3.1 (7.9, 125 ms)
+only just**: the C transform costs more than the M0 model (36 ms for 72 vertices, about 500 us per vertex with
+deformation and matrices) and cull + shade + sort costs 340 us per polygon, four times the M0 figure.
+
+**The simulation is the larger problem.** One 1/50 s tick of all seven creatures: **28.8 ms** (both Kickstarts;
+47.9 ms before the shark-proximity early-out), of which about 10 ms are `atan2_a` (0.8 ms each, 8 per tick) and
+`hyp_l` (0.85 ms, 4 per tick); the other 19 ms are the 7 heading steps (two `sin30` + `cos30` pairs at 0.3 ms and
+three 64-bit products each), the random-number modulo and the tail phases. The real loop (simulation + draw, catch-up capped at 5 ticks per frame) runs at **4.9 fps on
+KS3.1 and the world advances at 48 percent of real time** (295 of 603 due ticks); KS1.3 4.7 fps and 47 percent. So the
+M2 default scene does not reach 8 fps with the SPEC 5.6 tick model. Options for Paul (D1/D2 are not touched
+here): 68000 kernels for `atan2_a`, `hyp_l` and the heading step (M3, needs amiga-hw), a coarser tick (25 Hz, steps
+x 2: changes the exactness claim of D2 in the small), or fewer simulated creatures (not possible while the RNG draw
+order of all four sharks must match the reference).
+
+| Real loop, seed 1 | KS1.3 | KS3.1 |
+|---|---|---|
+| fps / share of real time | 4.7 fps / 47 percent | 4.9 fps / 48 percent |
+
+`FLICKER` (full screen, 150 frames of the poses, double-buffered): KS1.3 `MakeScreen` + `RethinkDisplay` 6.2 fps,
+swap call 0 to 311 lines (average 180), **clean** (the new copper list always spans a vertical blank, 150 of 150);
+KS3.1 `RethinkDisplay` 5.0 fps, **clean** (150 of 150), `ScrollVPort` 6.2 fps, call 76 to 80 lines, **0 of 150 ran
+into the next frame: clean**. `REPORT` (125 lines: seeded state after 0, 100 and 500 ticks, projected vertices,
+frame checksums of nine seeded frames) is **byte-identical to the host on KS1.3, KS3.1, and on the 68000 build
+under vamos**; the executable is 69,696 bytes (target < 80 KB).
+
 **Decisions (Paul, 8.12.2026):**
 - **D1, default scene on a stock A500: three creatures (shark, dolphin, whale) at L2, aiming for
   8 fps** (about 8 fps is predicted, not yet measured: M2 measures it). A second shark and more
@@ -295,7 +354,7 @@ stays as a fallback (`NOBLIT`, and non-68000 CPUs where the blitter path is off)
 |---|---|---|
 | M0 | **Spike** (measure before deciding): one shark at L0/L1/L2; N creatures; transform + deform + sort + fill cost per polygon on WinUAE; triangle-via-quad filler check; `UCopList` gradient on KS1.3; reference capture from the original (xscreensaver in WSL); fill in section 9 | numbers recorded, section 9 updated, decision on default LOD |
 | M1 | `mkmesh.py`, meshes, `ref_model.py`, host model test red then green | model + mesh tests green |
-| M2 | Renderer: transform, deform, sort, fill, window mode | host render test, REPORT diff on both KS |
+| M2 | Renderer: transform, deform, sort, fill, window mode (built 9.12.2026, shell and full screen included) | host render test, REPORT diff on both KS |
 | M3 | Full screen, double buffering, palette, gradient, FLICKER, blitter path | FLICKER clean, BENCH recorded |
 | M4 | Simulation and scene polish, adaptive LOD, icons, README, `.readme`, release.sh | all gates, screenshots, Aminet checks |
 
@@ -312,7 +371,10 @@ goldens, packaging); at most 2 emulator jobs at once (shared emulator lock).
 `Short:` `Swimming sharks and whales screensaver` (38 characters). Name checked 8.12.2026: no
 `atlantissaver` package; the only Atlantis display packages are MorphOS/OS4 GL demos, not m68k.
 
-**Open items:** (1) D1's 8 fps is predicted only: M2 measures it; (2) the 70 percent frame rule is not met at 8 fps; (3) look
+**M2 status (9.12.2026): done in C, with two findings (section 9): 8 fps is 7.1 (KS1.3) / 7.9 (KS3.1) for the render
+alone, and the simulation costs 29 ms per tick, so the live scene runs below 5 fps and below real time.**
+
+**Open items:** (1) D1's 8 fps: measured, missed by 11 percent on KS1.3, and the simulation cost needs a decision (section 5.6); (2) the 70 percent frame rule is not met at 8 fps; (3) look
 check of L1/L2 meshes (thin tips lost); (4) interpenetration artefacts; (5) the verbatim licence notices are pasted at release
 time; (6) no real-hardware proof.
 
@@ -336,3 +398,4 @@ time; (6) no real-hardware proof.
 |---|---|---|
 | 0.1 | 8.12.2026 | First specification, from the xscreensaver sources as read 8.12.2026 |
 | 0.2 | 8.12.2026 | M0 spike merged; D1 (3 creatures at L2) and D2 (replicate the original) decided by Paul: measured costs (section 9), polygon/vertex corrections (891 / 652), position range, triangle top-vertex rule, `UCopList` proved, L2 default, decisions D1 and D2 |
+| 0.3 | 9.12.2026 | M1/M2 built and measured: L3 mesh level and exact counts, palette ladder from 0.3, window and full-screen shell, `REPORT` equal on both Kickstarts, `BENCH` and `FLICKER` numbers, finding that the 1/50 s tick simulation (29 ms per tick in C) cannot run in real time on a stock A500, section 5.6 and 9 updated |

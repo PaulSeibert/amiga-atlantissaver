@@ -66,7 +66,14 @@ class MeshTests(unittest.TestCase):
             self.assertEqual(l0["lod"], 0)
             self.assertTrue(all(len(p["v"]) in (3, 4) for p in l0["polygons"]),
                             name + ": L0 must have no polygon above 4 vertices")
-            self.assertEqual(len(l0["polygons"]), polys + 3 * hexa, name)  # hexagon -> 4 triangles
+            # hexagon -> 4 triangles; a non-planar or concave quad -> 2 triangles (a few at most)
+            nsplit = len(l0["polygons"]) - (polys + 3 * hexa)
+            self.assertTrue(0 <= nsplit <= 3, "%s: %d quads split" % (name, nsplit))
+            q_src = sum(1 for blk in re.findall(r"glBegin\(cap\);(.*?)glEnd\(\);", src_text(fn), re.S)
+                        if blk.count("glVertex3fv") == 4)
+            quads0 = sum(1 for p in l0["polygons"] if len(p["v"]) == 4)
+            self.assertEqual(quads0, q_src - nsplit, name + ": quads must stay quads unless split")
+            self.assertGreaterEqual(quads0, 20, name)
             self.assertEqual(l0["triangles"], sum(len(p["v"]) - 2 for p in l0["polygons"]))
 
     def test_mutable_counts_match_source(self):
@@ -100,14 +107,35 @@ class MeshTests(unittest.TestCase):
     def test_lod_counts(self):
         for name in EXPECT:
             lods = load(name)["lods"]
-            self.assertEqual([l["lod"] for l in lods], [0, 1, 2], name)
+            self.assertEqual([l["lod"] for l in lods], [0, 1, 2, 3], name)
             n0 = len(lods[0]["polygons"])
             self.assertTrue(0.40 * n0 <= len(lods[1]["polygons"]) <= 0.60 * n0, name)
             self.assertTrue(0.18 * n0 <= len(lods[2]["polygons"]) <= 0.32 * n0, name)
+            self.assertTrue(8 <= len(lods[3]["polygons"]) <= 16, "%s L3 has %d polygons" % (name, len(lods[3]["polygons"])))
             for l in lods[1:]:
                 self.assertIn("quality", l)
                 self.assertTrue(0 <= l["quality"]["max_displacement_frac"] < 0.5)
                 self.assertTrue(0 <= l["quality"]["max_surface_dev_frac"] < 0.30, name)
+
+    def test_quads_are_planar_and_convex(self):
+        for name in EXPECT:
+            m = load(name)
+            for l in m["lods"]:
+                for k, p in enumerate(l["polygons"]):
+                    if len(p["v"]) != 4:
+                        continue
+                    pts = [l["vertices"][i]["p"] for i in p["v"]]
+                    worst = 0.0
+                    for c in range(4):
+                        a, b, cc, d = pts[c], pts[(c + 1) % 4], pts[(c + 2) % 4], pts[(c + 3) % 4]
+                        nn = cross(sub(b, a), sub(cc, a))
+                        if norm(nn) > 1e-12:
+                            worst = max(worst, abs(dot(nn, sub(d, a))) / norm(nn))
+                    self.assertLessEqual(worst, 0.0121 * m["body_length"], "%s L%d quad %d not planar" % (name, l["lod"], k))
+                    nrm = newell(pts)
+                    for c in range(4):
+                        a, b, cc = pts[c], pts[(c + 1) % 4], pts[(c + 2) % 4]
+                        self.assertGreater(dot(cross(sub(b, a), sub(cc, b)), nrm), 0, "%s L%d quad %d concave" % (name, l["lod"], k))
 
     def test_groups_preserved_at_every_lod(self):
         for name in EXPECT:
@@ -191,6 +219,74 @@ class MeshTests(unittest.TestCase):
                      "the name of Silicon Graphics, Inc. not be used in advertising"):
             self.assertIn(line, orig)
             self.assertIn(line, head)
+
+    def _c_arrays(self, name, lod):
+        with open(os.path.join(MESHDIR, "meshes.c")) as f:
+            c = f.read()
+        tag = "%s_l%d" % (name, lod)
+        mv = re.search(r"static const MeshVert %s_v\[\d+\] = \{(.*?)\};" % tag, c, re.S)
+        mp = re.search(r"static const MeshPoly %s_p\[\d+\] = \{(.*?)\};" % tag, c, re.S)
+        mg = re.search(r"static const MeshGroup %s_g\[\d+\] = \{(.*?)\};" % tag, c, re.S)
+        verts = [tuple(int(x) for x in t) for t in re.findall(r"\{(-?\d+), (-?\d+), (-?\d+)\}", mv.group(1))]
+        polys = [tuple(int(x) for x in t) for t in re.findall(
+            r"\{(\d+), 0, \{(\d+), (\d+), (\d+), (\d+)\}, (-?\d+), (-?\d+), (-?\d+)\}", mp.group(1))]
+        groups = [tuple(int(x) for x in t) for t in re.findall(
+            r"\{(\d+), (\d+), (-?\d+), (\d+), (\d+)\}", mg.group(1))]
+        return verts, polys, groups
+
+    def test_c_vertices_are_baked(self):
+        # meshes.c holds the vertices after the static part of each Draw function's transform
+        # (shark: translate z -3000, scale x 2; whale: rotate 180 about y, scale 3, translate z 8000;
+        # dolphin: rotate 180 about y, translate z 7000); only the pitch rotation stays dynamic
+        bake = {"shark": ((2, 1, 1), (0, 0, -3000)), "whale": ((-3, 3, -3), (0, 0, 8000)),
+                "dolphin": ((-1, 1, -1), (0, 0, 7000))}
+        for name, (d, o) in bake.items():
+            raw = load(name)["lods"][0]["vertices"]
+            verts, _, _ = self._c_arrays(name, 0)
+            self.assertEqual(len(verts), len(raw), name)
+            for v, r in zip(verts, raw):
+                for a in range(3):
+                    self.assertLessEqual(abs(v[a] - (d[a] * r["p"][a] + o[a])), 1, "%s axis %d" % (name, a))
+
+    def test_c_group_multipliers_are_baked(self):
+        _, _, g = self._c_arrays("shark", 0)
+        axes_mults = {(a, m) for a, t, m, f, n in g}
+        self.assertIn((0, 2000), axes_mults)       # x segments: scale x 2 baked into the multiplier
+        self.assertIn((1, 17000), axes_mults)      # y segup * 17, scale y 1
+        _, _, g = self._c_arrays("whale", 0)
+        self.assertTrue({2700, 3000, 3300} <= {m for a, t, m, f, n in g if t == 3})   # seg3 x 0.9 / 1 / 1.1, times 3
+
+    def test_c_normals_match_baked_geometry(self):
+        for name in EXPECT:
+            for lod in range(4):
+                verts, polys, _ = self._c_arrays(name, lod)
+                for pi, pl in enumerate(polys):
+                    n = pl[0]
+                    pts = [verts[i] for i in pl[1:1 + n]]
+                    g = newell(pts)
+                    ln = norm(g)
+                    if ln < 8:                      # sliver: the 2.14 normal is not meaningful
+                        continue
+                    stored = [pl[5] / 16384.0, pl[6] / 16384.0, pl[7] / 16384.0]
+                    self.assertGreater(dot(g, stored) / ln, 0.99, "%s L%d poly %d" % (name, lod, pi))
+
+    def test_c_types_are_src_mesh_h(self):
+        # the type block of the generated meshes.c is pasted from src/mesh.h (no drift)
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        with open(os.path.join(root, "src", "mesh.h")) as f:
+            h = f.read()
+        with open(os.path.join(MESHDIR, "meshes.c")) as f:
+            c = f.read()
+        block = h[h.index("/* BEGIN mesh types */"):h.index("/* END mesh types */")]
+        self.assertIn(block, c)
+        self.assertIn("MeshLod mesh_lods[MESH_NKIND][MESH_NLOD]".replace("MESH_NKIND", "3").replace("MESH_NLOD", "4"), c)
+
+    def test_c_has_four_levels(self):
+        with open(os.path.join(MESHDIR, "meshes.c")) as f:
+            c = f.read()
+        self.assertIn("mesh_lods[3][4]", c)
+        for name in EXPECT:
+            self.assertIn("%s_l3_v" % name, c)
 
     def test_c_compiles(self):
         import subprocess

@@ -49,6 +49,19 @@ void k_xform_ref(const short *in, int n, const short m[9], long tx, long ty, lon
 void k_deform(const short *rest, int nv, short *out, const short *grp, int phase, int thrash);
 void k_deform_ref(const short *rest, int nv, short *out, const short *grp, int phase, int thrash);
 
+/* ------------------------------------------------------------------ k_cull
+ * Back-face cull + flat shade + depth key on k_xform's (sx, sy, sz) triples (scene.c's
+ * cull_shade with the M2 depth convention): for each triangle t (tri = 3 vertex index bytes,
+ * nrm = 2.14 object-space normal) whose screen cross product
+ *   (sx_b - sx_a)(sy_c - sy_a) - (sy_b - sy_a)(sx_c - sx_a)   (16-bit differences, 32-bit products)
+ * is negative: vt[n] = t, vk[n] = -(sz_a + sz_b + sz_c) (16 bits: far = small key),
+ * vp[n] = pens[(d + 16384) >> 11] with d = (nrm . lobj) >> 14 (32-bit; keep |d| <= 16384, the
+ * table has 17 entries for unit vectors). Returns n. */
+int k_cull(const short *xyz, const UBYTE *tri, const short *nrm, int np, const short *lobj,
+           const UBYTE *pens, short *vt, short *vk, UBYTE *vp);
+int k_cull_ref(const short *xyz, const UBYTE *tri, const short *nrm, int np, const short *lobj,
+               const UBYTE *pens, short *vt, short *vk, UBYTE *vp);
+
 /* ------------------------------------------------------------------ k_blit_tri
  * Blitter triangle, the triangle-only fast path of Rubik's blit_quad (spike/src/blitfill.s):
  * the same three line blits (XOR, SING, first dot to the dummy word, the top row's vertices one
@@ -87,5 +100,6 @@ void k_blit_begin(void);
 int k_blit_tri(const short *p0 __asm("a0"), const short *p1 __asm("a1"), const short *p2 __asm("a2"),
                const ULONG *pen __asm("a3"));
 void k_pen_rec(const UWORD *pw, ULONG *rec, long bpr, int depth);   /* C, kglue.c */
+
 
 #endif

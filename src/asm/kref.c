@@ -53,3 +53,22 @@ void k_deform_ref(const short *rest, int nv, short *out, const short *grp, int p
         }
     }
 }
+
+int k_cull_ref(const short *xyz, const UBYTE *tri, const short *nrm, int np, const short *lobj,
+               const UBYTE *pens, short *vt, short *vk, UBYTE *vp)
+{
+    int t, n = 0;
+    for (t = 0; t < np; t++, tri += 3, nrm += 3) {
+        const short *A = xyz + 3 * tri[0], *B = xyz + 3 * tri[1], *C = xyz + 3 * tri[2];
+        long cr = (long)(short)(B[0] - A[0]) * (short)(C[1] - A[1]) -
+                  (long)(short)(B[1] - A[1]) * (short)(C[0] - A[0]);
+        long d;
+        if (cr >= 0) continue;
+        vt[n] = (short)t;
+        vk[n] = (short)-(A[2] + B[2] + C[2]);
+        d = ((long)nrm[0] * lobj[0] + (long)nrm[1] * lobj[1] + (long)nrm[2] * lobj[2]) >> 14;
+        vp[n] = pens[(d + 16384) >> 11];
+        n++;
+    }
+    return n;
+}

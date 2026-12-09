@@ -1,0 +1,6 @@
+k_fuzz: M2 kernels against their C references (68000 under vamos)
+k_xform: 20000 calls, 651782 vertices (8288 calls with the table's focal): 0 calls differ
+k_deform: 20000 calls, 4048169 group members: 0 calls differ
+k_blit_tri vs blit_quad 320x200x4: 20005 triangles in 1320 frames (3137 declined by both), 297028 blits simulated: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+k_blit_tri vs blit_quad 272x136x4: 5019 triangles in 331 frames (800 declined by both), 73956 blits simulated: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+k_fuzz PASS

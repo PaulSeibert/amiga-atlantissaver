@@ -24,3 +24,9 @@ int k_blit_tri(const short *p0 __asm("a0"), const short *p1 __asm("a1"), const s
     (void)p0; (void)p1; (void)p2; (void)pen;
     return 1;
 }
+int k_cull(const short *xyz, const UBYTE *tri, const short *nrm, int np, const short *lobj,
+           const UBYTE *pens, short *vt, short *vk, UBYTE *vp)
+{
+    (void)xyz; (void)tri; (void)nrm; (void)np; (void)lobj; (void)pens; (void)vt; (void)vk; (void)vp;
+    return 0;
+}

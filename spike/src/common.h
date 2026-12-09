@@ -8,6 +8,7 @@
 
 extern struct IntuitionBase *IntuitionBase;
 extern struct GfxBase *GfxBase;
+extern const char *outpfx;             /* "Work:atl-" (default) */
 extern const char *kk;                  /* "k13", "k31", or "kNN" from exec's version */
 
 int libs_open(void);

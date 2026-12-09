@@ -20,10 +20,11 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/..:/src" -w /src/spike \
   $A -o build/k_xform.o ../src/asm/k_xform.s
   $A -o build/k_deform.o ../src/asm/k_deform.s
   $A -o build/k_blittri.o ../src/asm/k_blittri.s
+  $A -o build/k_cull.o ../src/asm/k_cull.s
   F="-mcrt=nix13 -m68000 -O2 -Wall -Wextra -Wno-unused-parameter -s -Isrc -I../src/asm"
   m68k-amigaos-gcc $F -o build/atlkern src/atlkern.c src/common.c src/scene.c src/fillref.c \
     ../src/asm/kref.c ../src/asm/kglue.c build/sintab.c build/fill.o build/blitfill.o \
-    build/k_xform.o build/k_deform.o build/k_blittri.o
+    build/k_xform.o build/k_deform.o build/k_blittri.o build/k_cull.o
   rm -f build/atl-m2k.adf
   out=$(xdftool build/atl-m2k.adf format ATLM2K ofs + boot install + write build/atlkern atlkern \
     + makedir s + write build/k-startup-sequence s/startup-sequence 2>&1) || { echo "$out"; exit 1; }'

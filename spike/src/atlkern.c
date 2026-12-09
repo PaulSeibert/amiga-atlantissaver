@@ -195,6 +195,7 @@ static void kmat(short mk[9])
 }
 
 /* ---------------------------------------------------------------- KBENCH */
+static int cull3(const Mesh *m, const short *p, const short *lobj, short *vt_, short *vk_, UBYTE *vp_);
 static short vin[600][3], vsx[600], vsy[600], vsz[600], vout[600 * 3], vref[600 * 3];
 static Mesh mesh;
 static Mesh cm[8];
@@ -452,6 +453,50 @@ static void kb_report(void)
     clear_back_cpu();
 }
 
+/* cull + shade + key: scene.c cull_shade (C, separate arrays) vs k_cull (k_xform's triples) */
+static void kb_cull(void)
+{
+    static const int ms[3] = {50, 100, 200};
+    static short pxyz[16][MAXCV * 3], px[16][MAXCV], py[16][MAXCV], pz[16][MAXCV];
+    static const short lobj[3] = {0, 16384, 0};
+    short mk[9];
+    int k, a, it, meth;
+    pr("\n2b. back-face cull + shade + depth key per triangle: C (cull_shade) vs k_cull\n");
+    for (k = 0; k < 3; k++) {
+        int m = ms[k], iters = 20 * (1600 / m);
+        long bad = 0;
+        if (!mesh_for(&mesh, m, 0, 2600, 400, 1)) continue;
+        for (a = 0; a < 16; a++) {
+            short r1[3][3], r2[3][3];
+            rotmat(r1, 1, a * 64 + 11); rotmat(r2, 0, (a * 37) & 127); mmul(M, r1, r2);
+            xform_project((const short (*)[3])mesh.v, mesh.nv, 0, 0, 0, px[a], py[a], pz[a]);
+            kmat(mk);
+            k_xform(&mesh.v[0][0], mesh.nv, mk, 0, 0, (long)DIST * 256, FOCAL, CX, CY, pxyz[a]);
+            {
+                int n1 = cull3(&mesh, pxyz[a], lobj, vt, vk, vp), n2, i;
+                static short vt2[MAXCP], vk2[MAXCP];
+                static UBYTE vp2[MAXCP];
+                n2 = k_cull(pxyz[a], &mesh.tri[0][0], &mesh.nrm[0][0], mesh.np, lobj, shade_pen, vt2, vk2, vp2);
+                if (n1 != n2) bad++;
+                else for (i = 0; i < n1; i++) if (vt[i] != vt2[i] || vk[i] != vk2[i] || vp[i] != vp2[i]) { bad++; break; }
+            }
+        }
+        pr("   check: k_cull vs cull3 (C), 16 views: %ld differ\n", bad);
+        pr("R kccheck m=%ld bad=%ld\n", (long)mesh.np, bad);
+        for (meth = 0; meth < 2; meth++) {
+            long nvis = 0, t;
+            ULONG t0 = now_ticks();
+            if (meth == 0) for (it = 0; it < iters; it++) nvis += cull_shade(&mesh, px[it & 15], py[it & 15], pz[it & 15], lobj, vt, vk, vp);
+            else for (it = 0; it < iters; it++)
+                nvis += k_cull(pxyz[it & 15], &mesh.tri[0][0], &mesh.nrm[0][0], mesh.np, lobj, shade_pen, vt, vk, vp);
+            t = tdiff(t0);
+            pr("   M=%ld %s: visible avg %q, %q us/triangle\n", (long)mesh.np, meth ? "k_cull" : "C     ",
+               nvis * 10 / iters, us10(t, (long)iters * mesh.np));
+            pr("R kcull meth=%ld m=%ld iters=%ld vis=%ld ticks=%ld\n", (long)meth, (long)mesh.np, (long)iters, nvis, t);
+        }
+    }
+}
+
 static int kbench(void)
 {
     out_open("kbench");
@@ -460,6 +505,7 @@ static int kbench(void)
     pr("display: 320x200x4 custom screen, swap by %s\n", swap_scroll ? "ScrollVPort" : "MakeScreen+RethinkDisplay");
     kb_xform();
     kb_deform();
+    kb_cull();
     kb_fill();
     kb_report();
     pr("\nKBENCH done\n");
@@ -545,8 +591,8 @@ static int shares_edge(const Mesh *m, int a, int b)
 }
 
 /* variants: 0 C (M0: deform, xform_project, cull_shade, tri_quad + blit_quad), 1 asm math
- * (k_deform, k_xform with the table, cull3) + blit_quad, 2 C math + k_blit_tri, 3 all kernels */
-static const char *const vname[4] = {"C (M0 pipeline)", "asm math + blit_quad", "C math + k_blit_tri", "all kernels"};
+ * (k_deform, k_xform with the table, k_cull) + blit_quad, 2 C math + k_blit_tri, 3 all kernels */
+static const char *const vname[4] = {"C (M0 pipeline)", "asm math (k_deform, k_xform, k_cull) + blit_quad", "C math + k_blit_tri", "all kernels"};
 
 static void scene_frame(int var)
 {
@@ -579,7 +625,7 @@ static void scene_frame(int var)
             k_deform(&m->v[0][0], m->nv, &dv[0][0], f->grp, f->phase, f->thrash);
             kmat(mk);
             k_xform(&dv[0][0], m->nv, mk, (long)tx_ * 256, (long)ty_ * 256, (long)(DIST - f->tz) * 256, FOCAL, CX, CY, xyz);
-            n = cull3(m, xyz, lobj, vt, vk, vp);
+            n = k_cull(xyz, &m->tri[0][0], &m->nrm[0][0], m->np, lobj, shade_pen, vt, vk, vp);
         } else {
             deform(m, dv, f->phase, f->thrash);
             xform_project((const short (*)[3])dv, m->nv, tx_, ty_, f->tz, rx, ry, rz);

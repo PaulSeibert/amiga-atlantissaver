@@ -40,7 +40,12 @@
 #include <proto/dos.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
+#include <workbench/startup.h>
+#include <workbench/workbench.h>
+#include <proto/icon.h>
 #include "common.h"
+#include "version.h"
+#include "wbargs.h"
 #include "render.h"
 #include "report.h"
 #include "kernels.h"
@@ -48,7 +53,17 @@
 #include "keys.h"
 
 extern struct ExecBase *SysBase;
-static const char version[] __attribute__((used)) = "$VER: atlantissaver 0.5 (9.12.2026) M5";
+/* the AmigaOS version string (C:Version). It must be read from code: --gc-sections drops an unused data section even
+ * with __attribute__((used)) (OasisSync shipped without it once); tests/check-release.sh looks for it in the binary. */
+static const char version[] __attribute__((used)) =
+    "$VER: Atlantissaver " ATL_VER " (" ATL_DATE ") " ATL_COPY;
+static char first_version_char(void)
+{
+    const volatile char *p = version;               /* volatile: the compiler may not fold the test away */
+    return p[0];
+}
+
+struct Library *IconBase;
 static KeySet ks;                      /* the hotkey settings (keys.c); main's globals below follow them */
 static struct TextFont *ofont;         /* ROM topaz 8 (OpenFont, no diskfont): 8 pixels a character on every
                                           Kickstart; m5-r2 (A1200, KS3.1) drew GfxBase->DefaultFont wider than that */
@@ -1111,10 +1126,41 @@ static long arg_num(const char *s)
     return v;
 }
 
+/* Started from Workbench (argc 0, argv is the WBStartup message): the tool types of the icon, as the same
+ * tokens a command line gives (wbargs.c). Needs icon.library, which every Kickstart has. */
+static int wb_tokens(char **wbmsg, const char **tok, int max, char *buf, int bufsize)
+{
+    struct WBStartup *sm = (struct WBStartup *)wbmsg;
+    struct DiskObject *dobj;
+    BPTR old;
+    int n = 0;
+    if (!sm || sm->sm_NumArgs < 1) return 0;
+    IconBase = OpenLibrary((CONST_STRPTR)"icon.library", 33);
+    if (!IconBase) return 0;
+    old = CurrentDir(sm->sm_ArgList[0].wa_Lock);
+    dobj = GetDiskObject((UBYTE *)sm->sm_ArgList[0].wa_Name);
+    CurrentDir(old);
+    if (dobj) {
+        n = wb_tool_tokens((char *const *)dobj->do_ToolTypes, buf, bufsize, tok, max);   /* copies into buf */
+        FreeDiskObject(dobj);
+    }
+    CloseLibrary(IconBase);
+    IconBase = NULL;
+    return n;
+}
+
 int main(int argc, char **argv)
 {
     int rc = 20, i, cmd = 0;
+    const char *wbv[24];
+    char wbbuf[160];
+    if (!first_version_char()) return 20;
     if (!libs_open()) { libs_close(); return 20; }
+    if (argc == 0) {                                       /* Workbench: the icon's tool types stand in for the command line */
+        wbv[0] = "Atlantissaver";
+        argc = 1 + wb_tokens(argv, wbv + 1, 23, wbbuf, (int)sizeof wbbuf);
+        argv = (char **)wbv;
+    }
     for (i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (arg_is(a, "REPORT")) cmd = 1;
@@ -1134,7 +1180,7 @@ int main(int argc, char **argv)
         else if (arg_is(a, "SCROLL")) scroll_v33 = 1;
         else if (arg_is(a, "WATER") && i + 1 < argc) water_arg = (int)arg_num(argv[++i]) == 3 ? 3 : 2;
         else {
-            static const char usage[] = "Atlantissaver 0.5 (c) 2026 Desert Palms Software. Freeware.\n"
+            static const char usage[] = "Atlantissaver " ATL_VER " " ATL_COPY "\n"
                   "Usage: atlantissaver [FULL] [NOBLIT] [NOKERNEL] [SCENE 1..7] [SEED n] [LOD n] [WATER 2|3]\n"
                   "       [SCROLL] | REPORT | BENCH | FLICKER\n"
                   "Keys: 1-7 + - creatures, L detail, P palette, G water, H help, F full screen,\n"

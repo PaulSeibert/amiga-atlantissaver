@@ -45,6 +45,9 @@ def parse(path):
             rest, title = rest.split(" title=", 1)
         for k, v in re.findall(r"(\w+)=(\S+)", rest):
             d[k] = v
+        m2 = re.search(r"steps=\d+ of (\d+)", rest)      # the m5-r1 / r2 logs wrote "steps=N of M"
+        if m2:
+            d["of"] = m2.group(1)
         if title is not None:
             d["title"] = title
         out.append((kind, d))

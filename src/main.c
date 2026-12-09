@@ -52,6 +52,7 @@ static KeySet ks;                      /* the hotkey settings (keys.c); main's g
 static ULONG help_until, status_until; /* now_ticks() until which the help text / the status line shows */
 #define HELP_TICKS 500                 /* 10 s */
 #define STATUS_TICKS 150               /* 3 s */
+static int help_cli = 1;               /* H also prints the keys in the CLI (the memory round trip turns it off) */
 
 static int fullscreen, noblit, seed = 1, lodarg = -1, paused, demo, scene_n = 3;
 static int water_arg = -1;             /* WATER n, -1: by the swap method (2 with ScrollVPort, 3 without) */
@@ -375,7 +376,7 @@ static int apply_key(int raw, int shift)
         if (!reopen()) return -1;
     if (a & KA_HELP) {
         help_until = ks.help ? now_ticks() + HELP_TICKS : 0;
-        if (ks.help && ((struct Process *)FindTask(NULL))->pr_CLI) {   /* started from a CLI: the keys there too */
+        if (ks.help && help_cli && ((struct Process *)FindTask(NULL))->pr_CLI) {   /* started from a CLI: the keys there too */
             int i;
             for (i = 0; i < KEYS_NHELP; i++) {
                 const char *s = keys_help[i];
@@ -804,11 +805,15 @@ static int do_flicker(void)
         static const UBYTE kseq[] = {0x01, 0x02, 0x04, 0x05, 0x06, 0x07, 0x0C, 0x0B, 0x03, RK_L, RK_L, RK_L, RK_L, RK_L,
                                      RK_P, RK_P, RK_P, RK_G, RK_G, RK_H, RK_H};   /* M5: every hotkey but F and quit */
         for (r = 0; r < 3; r++) {                 /* default swap, SCROLL, default swap with the hotkeys between frames */
-            ULONG m0 = avail_all(), c0 = avail_chip();
+            ULONG m0 = avail_all(), c0 = avail_chip(), mw = m0;
             int k, j;
             scroll_v33 = r == 1;
             keys_default(&ks, GfxBase->LibNode.lib_Version >= 39);
-            for (k = 0; k < 3; k++) {
+            for (k = r == 2 ? -1 : 0; k < 3; k++) {   /* hotkeys: one warm-up cycle first. m5-r2 (A1200, KS3.1) lost
+                                                        6944 bytes over the 3 cycles without it, not a multiple of 3,
+                                                        so probably one-time system allocations: the first Text() of the
+                                                        program (V36+ ExtendFont) or the CLI console (unverified) */
+                if (k == 0 && r == 2) { m0 = avail_all(); c0 = avail_chip(); mw -= m0; }   /* mw: the warm-up's share */
                 if (!open_display()) { pr("FAIL: cannot open the screen\n"); close_display(); break; }
                 k_fill_target((UBYTE **)sbm[back].Planes);
                 for (f = 0; f < 5; f++) { pose_step(&sim, f); draw_frame(&st, NULL); }
@@ -822,11 +827,19 @@ static int do_flicker(void)
             pr("open + 5 frames%s + close x3 (%s): memory %ld bytes, chip %ld bytes not returned\n", r == 2 ? " + every hotkey" : "",
                r == 1 ? "SCROLL" : "default swap", (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
             if (r < 2) pr("R memtrip scroll=%ld any=%ld chip=%ld\n", (long)r, (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
-            else pr("R memtrip-keys keys=%ld any=%ld chip=%ld count=%ld lod=%ld pal=%ld water=%ld\n", (long)sizeof kseq,
+            else pr("R memtrip-keys keys=%ld warmup=%ld any=%ld chip=%ld count=%ld lod=%ld pal=%ld water=%ld\n", (long)sizeof kseq, (long)mw,
                     (long)(m0 - avail_all()), (long)(c0 - avail_chip()), (long)ks.count, (long)ks.lod, (long)ks.palette, (long)ks.water);
         }
         scroll_v33 = 0; scene_n = 3; lodarg = -1; render_palette_style = 1; water_arg = -1; help_until = status_until = 0;
         init_scene();
+        {   /* what printing the help into the CLI holds (the console's own buffers, not ours): three prints */
+            ULONG m0 = avail_all();
+            int j;
+            ks.help = 0;
+            for (j = 0; j < 3; j++) { apply_key(RK_H, 0); apply_key(RK_H, 0); }
+            pr("R helpcli prints=3 any=%ld\n", (long)(m0 - avail_all()));
+            help_until = 0;
+        }
     }
     if (open_display()) {
         /* does ScrollVPort put the new RasInfo bitmap into the running copper list (also below V39, M4)? */
@@ -907,17 +920,20 @@ static void inj_close(void)
     if (kio_ok) { CloseDevice((struct IORequest *)&kio); FreeSignal(kport.mp_SigBit); kio_ok = 0; }
 }
 
-static void inj(int cls, int code, int qual)
+static void inj_xy(int cls, int code, int qual, int dx, int dy)
 {
     static struct InputEvent ev;
     UBYTE *p = (UBYTE *)&ev;
     int i;
     for (i = 0; i < (int)sizeof ev; i++) p[i] = 0;
     ev.ie_Class = (UBYTE)cls; ev.ie_Code = (UWORD)code; ev.ie_Qualifier = (UWORD)qual;
+    ev.ie_position.ie_xy.ie_x = (WORD)dx; ev.ie_position.ie_xy.ie_y = (WORD)dy;
     kio.io_Command = IND_WRITEEVENT; kio.io_Flags = 0;
     kio.io_Data = (APTR)&ev; kio.io_Length = sizeof ev;
     DoIO((struct IORequest *)&kio);
 }
+
+static void inj(int cls, int code, int qual) { inj_xy(cls, code, qual, 0, 0); }
 
 static long text_pixels(int y0, int y1)          /* pen 15 (text only: creatures use 1..14) in the shown buffer */
 {
@@ -963,8 +979,16 @@ static void key_frame(int nfr, RenderStats *st)
         const KeyStep *p = &kscript[kstep++];
         int cls = (p->flags & S_CLICK) ? IECLASS_RAWMOUSE : IECLASS_RAWKEY;
         pr("R inject step=%ld code=%ld qual=%ld class=%ld frame=%ld\n", (long)(kstep - 1), (long)p->code, (long)p->qual, (long)cls, (long)nfr);
-        inj(cls, p->code, p->qual ? IEQUALIFIER_LSHIFT : 0);
-        inj(cls, p->code | IECODE_UP_PREFIX, p->qual ? IEQUALIFIER_LSHIFT : 0);
+        if (cls == IECLASS_RAWMOUSE) {            /* the pointer to the top left first: a 200-line screen leaves the
+                                                     screen behind it visible (and clickable) below line 200 on PAL */
+            inj_xy(cls, IECODE_NOBUTTON, IEQUALIFIER_RELATIVEMOUSE, -1000, -1000);
+            inj_xy(cls, IECODE_NOBUTTON, IEQUALIFIER_RELATIVEMOUSE, 40, 40);
+            inj(cls, p->code, IEQUALIFIER_RELATIVEMOUSE);
+            inj(cls, p->code | IECODE_UP_PREFIX, IEQUALIFIER_RELATIVEMOUSE);
+        } else {
+            inj(cls, p->code, p->qual ? IEQUALIFIER_LSHIFT : 0);
+            inj(cls, p->code | IECODE_UP_PREFIX, p->qual ? IEQUALIFIER_LSHIFT : 0);
+        }
     }
 }
 
@@ -989,7 +1013,7 @@ static int do_keys(void)
         if (ok) ok = run();
         close_display();
         key_hook = 0; frame_hook = 0;
-        pr("R keysrun run=%ld ok=%ld quit=%ld steps=%ld of %ld any=%ld chip=%ld\n", (long)r, (long)ok, (long)quit_why, (long)kstep,
+        pr("R keysrun run=%ld ok=%ld quit=%ld steps=%ld of=%ld any=%ld chip=%ld\n", (long)r, (long)ok, (long)quit_why, (long)kstep,
            (long)knum, (long)(m0 - avail_all()), (long)(c0 - avail_chip()));
     }
     inj_close();

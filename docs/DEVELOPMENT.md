@@ -140,7 +140,7 @@ The presets boot `J:\amiga\share\atl-m2.adf`, so the runner refuses `ATL_SHARE=n
 disk and measured the old program). The runner builds with `ATL_MEASURE=1`: `FLICKER` then also measures the water's
 copper cost (`MakeScreen` + `RethinkDisplay` per number of copper pairs), the memory round trip of open/draw/close,
 and whether `ScrollVPort` reaches the copper list; `SHOTS` adds the M3 bands, the full gradient, the second frame
-after opening and `SCROLL`. Release and demo builds leave it off (executable 80,776 bytes; measurement 83,864).
+after opening and `SCROLL`. Release and demo builds leave it off (executable 80,716 bytes; measurement 83,832).
 
 ## Recorded results (9.12.2026, WinUAE cycle-exact A500, code of commit a8f8a78)
 
@@ -274,5 +274,5 @@ Recorded results (final build, `tests/emu/results/m4-final`; earlier runs `m4-r2
 | REPORT vs host | byte-identical | byte-identical |
 | BENCH D1 real loop / posed worst case | 11.4 / 6.8 fps (unchanged) | 12.6 / 7.7 fps (unchanged) |
 
-Host suite after the last edit: all 9 tests pass (`tests/run-all-host.sh`, about 90 s). Executable: release 80,776
-bytes (`./build.sh`), measurement build 83,864 (`ATL_MEASURE=1`, what `tests/emu/run.sh` builds).
+Host suite after the last edit: all 9 tests pass (`tests/run-all-host.sh`, about 90 s). Executable: release 80,716
+bytes (`./build.sh`), measurement build 83,832 (`ATL_MEASURE=1`, what `tests/emu/run.sh` builds).

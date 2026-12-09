@@ -336,7 +336,7 @@ stays as a fallback (`NOBLIT`, and non-68000 CPUs where the blitter path is off)
 | 68020/A1200 same binary | adaptive LOD fills the ladder up to L0 | **target**, measure when M2 runs |
 | Frame budget | average <= 70 percent, worst <= 100 percent at the chosen rate | rule from the engineering standards; the 70 percent rule is not met at 8 fps on the A500 (note it in the readme) |
 | Chip RAM | 64,000 bytes buffers + small | derived |
-| Executable | < 80 KB (81,920 bytes) | 80,776 bytes release (M4; M3 79,600); the measurement build (`ATL_MEASURE=1`, used by `tests/emu/run.sh`) 83,864 |
+| Executable | < 80 KB (81,920 bytes) | 80,716 bytes release (M4; M3 79,600); the measurement build (`ATL_MEASURE=1`, used by `tests/emu/run.sh`) 83,832 |
 
 **M2 measured (9.12.2026, `atlantissaver BENCH` and `FLICKER`, WinUAE cycle-exact A500, results in DEVELOPMENT.md).**
 Scene: the shark, the dolphin and the mother whale at fixed poses, all in view (M2 default, D1), 40 frames per timing.

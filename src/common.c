@@ -207,6 +207,9 @@ int scroll_v33;                        /* option SCROLL: ScrollVPort below graph
 int svp_lines = 100, nstraddle, nskip;
 long nvb;
 
+static void swap_task_start(void);
+static void swap_task_stop(void);
+
 int disp_open(const UWORD *pal16, int gradient)
 {
     static struct NewScreen ns;
@@ -252,12 +255,14 @@ int disp_open(const UWORD *pal16, int gradient)
     back = 1;
     swap_scroll = GfxBase->LibNode.lib_Version >= 39 || scroll_v33;
     vb_add();
+    if (!swap_scroll && swap_async) swap_task_start();
     return 1;
 }
 
 void disp_close(void)
 {
     int k;
+    swap_task_stop();
     if (scr) {
         if (scr->ViewPort.RasInfo->BitMap != &sbm[0]) {
             scr->ViewPort.RasInfo->BitMap = &sbm[0];
@@ -291,9 +296,96 @@ ULONG disp_cop_bpl1(void)
 }
 #endif
 
-void disp_swap(SwapLog *lg)
+/* M5, the KS1.3 swap: MakeScreen + RethinkDisplay take a whole frame there (M4: 312 raster lines, the call waits
+   for the vertical blank). A small task of priority main + 1 makes that call, so the main task can run the next
+   frame's simulation ticks while it waits; if the call spins instead of sleeping, the main task simply waits as
+   before (the task has the higher priority). swap_async = 0 (FLICKER's M4 pass) keeps the call in the main task. */
+int swap_async = SWAP_ASYNC_DEFAULT;
+static struct Task *st_tcb, *st_main;
+static UBYTE *st_stack;
+#define ST_STACK 8192
+static BYTE st_done = -1;              /* main's signal: the task is ready / finished a swap / ended */
+static volatile BYTE st_go = -1;       /* the task's signal: swap now */
+static volatile int st_quit, st_b1;
+static volatile ULONG st_vb;
+
+static void swap_task_main(void)
 {
-    ULONG vb0 = vbcount;
+    BYTE go = AllocSignal(-1);
+    st_go = go;
+    Signal(st_main, 1UL << st_done);                         /* ready (or failed: st_go < 0) */
+    if (go >= 0) {
+        for (;;) {
+            Wait(1UL << go);
+            if (st_quit) break;
+            MakeScreen(scr);
+            RethinkDisplay();
+            st_b1 = beam();
+            Signal(st_main, 1UL << st_done);
+        }
+        FreeSignal(go);
+    }
+    Forbid();                                                /* main frees our memory only after RemTask: */
+    Signal(st_main, 1UL << st_done);                         /* we return under Forbid, exec removes us */
+}
+
+static void swap_task_stop(void)
+{
+    if (!st_tcb) return;
+    if (st_go >= 0) {
+        st_quit = 1;
+        Signal(st_tcb, 1UL << st_go);
+        Wait(1UL << st_done);
+    }
+    FreeMem(st_stack, ST_STACK);
+    FreeMem(st_tcb, sizeof(struct Task));
+    st_tcb = NULL; st_stack = NULL;
+    FreeSignal(st_done);
+    st_done = -1;
+}
+
+static void swap_task_start(void)
+{
+    st_main = FindTask(NULL);
+    st_quit = 0; st_go = -1;
+    if ((st_done = AllocSignal(-1)) < 0) return;
+    SetSignal(0, 1UL << st_done);
+    st_tcb = (struct Task *)AllocMem(sizeof(struct Task), MEMF_PUBLIC | MEMF_CLEAR);
+    st_stack = (UBYTE *)AllocMem(ST_STACK, MEMF_CLEAR);
+    if (!st_tcb || !st_stack) {
+        if (st_tcb) FreeMem(st_tcb, sizeof(struct Task));
+        if (st_stack) FreeMem(st_stack, ST_STACK);
+        st_tcb = NULL; st_stack = NULL;
+        FreeSignal(st_done); st_done = -1;
+        return;
+    }
+    st_tcb->tc_Node.ln_Type = NT_TASK;
+    st_tcb->tc_Node.ln_Pri = (BYTE)(st_main->tc_Node.ln_Pri + 1);
+    st_tcb->tc_Node.ln_Name = (char *)"atlantissaver swap";
+    st_tcb->tc_SPLower = st_stack;
+    st_tcb->tc_SPUpper = st_stack + ST_STACK;
+    st_tcb->tc_SPReg = st_stack + ST_STACK;
+    AddTask(st_tcb, (APTR)swap_task_main, NULL);
+    Wait(1UL << st_done);
+    if (st_go < 0) {                                         /* no signal in the task: it ended; work inline */
+        FreeMem(st_stack, ST_STACK); FreeMem(st_tcb, sizeof(struct Task));
+        st_tcb = NULL; st_stack = NULL;
+        FreeSignal(st_done); st_done = -1;
+    }
+}
+
+/* M5: the swap in two halves, so that the caller can run the next frame's simulation while the frame flips:
+   disp_swap_begin hands sbm[back] to the display (ScrollVPort, or MakeScreen + RethinkDisplay), and
+   disp_swap_end waits until the display shows it, i.e. until a vertical blank has passed since the copper list
+   took the new bitmap (the old buffer is free from then on). M4 waited at once (WaitTOF after ScrollVPort). The
+   buffer that back points to after begin is the one still on screen until end returns: draw into it only then. */
+static ULONG swap_vb1;                 /* vbcount when the new copper list was in place */
+static SwapLog *swap_lg_task;
+static ULONG swap_vb0;
+
+void disp_swap_begin(SwapLog *lg)
+{
+    swap_vb0 = vbcount;
     if (lg) lg->b0 = (short)beam();
     scr->ViewPort.RasInfo->BitMap = &sbm[back];
     if (swap_scroll) {
@@ -310,20 +402,40 @@ void disp_swap(SwapLog *lg)
         }
         ScrollVPort(&scr->ViewPort);
         b1 = beam();
+        swap_vb1 = vbcount;
         Permit();
         dl = b1 - b0;
         if (dl < 0) { dl += 313; nstraddle++; }
         if (dl > svp_lines) svp_lines = dl;
         if (lg) { lg->b0 = (short)b0; lg->b1 = (short)b1; }
-        WaitTOF();
+    } else if (st_tcb) {
+        swap_lg_task = lg;
+        Signal(st_tcb, 1UL << st_go);                        /* the task (higher priority) starts at once */
+        swap_vb1 = swap_vb0;
     } else {
         MakeScreen(scr);
         RethinkDisplay();
+        swap_vb1 = swap_vb0;           /* RethinkDisplay: the new list counts from a frame start inside the call */
         if (lg) lg->b1 = (short)beam();
-        if (vbcount == vb0) WaitTOF();
-        else nskip++;
     }
-    nvb += vbcount - vb0;
-    if (lg) lg->b2 = (short)beam();
     back ^= 1;
+}
+
+void disp_swap_end(SwapLog *lg)
+{
+    if (!swap_scroll && st_tcb) {
+        Wait(1UL << st_done);                                /* the task's MakeScreen + RethinkDisplay returned */
+        if (swap_lg_task) swap_lg_task->b1 = (short)st_b1;
+        swap_lg_task = NULL;
+    }
+    if (vbcount == swap_vb1) WaitTOF();
+    else if (!swap_scroll) nskip++;
+    nvb += vbcount - swap_vb0;
+    if (lg) lg->b2 = (short)beam();
+}
+
+void disp_swap(SwapLog *lg)
+{
+    disp_swap_begin(lg);
+    disp_swap_end(lg);
 }

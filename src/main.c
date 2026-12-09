@@ -153,9 +153,12 @@ static void window_pens(void)
     }
 }
 
+static void present_end(void);
+
 static void close_display(void)
 {
     int i;
+    present_end();
     k_fill_close();
     if (win) { CloseWindow(win); win = NULL; }
     if (fullscreen || scr) disp_close();
@@ -229,12 +232,23 @@ static int open_display(void)
     return 1;
 }
 
-/* swap, then aim the filler at the new hidden buffer */
-static void present(SwapLog *lg)
+/* swap, then aim the filler at the new hidden buffer. M5: in two halves (common.c disp_swap_begin / _end), so the
+   loop can run the next frame's simulation ticks while the display waits for the frame to flip */
+static SwapLog *swap_lg;
+static int swap_open;                  /* a swap has begun and not ended */
+int swap_overlap = 1;                  /* 1: run() and FLICKER's live passes tick the sim inside the swap (M5); 0: M4 */
+
+static void present_end(void)
+{
+    if (swap_open) { disp_swap_end(swap_lg); swap_open = 0; }
+}
+
+static void present_begin(SwapLog *lg)
 {
     if (fullscreen) {
-        disp_swap(lg);
+        disp_swap_begin(lg);
         k_fill_target((UBYTE **)sbm[back].Planes);
+        swap_lg = lg; swap_open = 1;
     } else {
         WaitTOF();
         BltBitMapRastPort(&wbm, 0, 0, win->RPort, offx, offy, wbw, wbh, 0xC0);
@@ -276,15 +290,23 @@ static void overlay(void)
     }
 }
 
-static void draw_frame(RenderStats *st, SwapLog *lg)
+/* draw the next frame and start showing it; the swap of the frame before ends first (its buffer is this one) */
+static void draw_frame_begin(RenderStats *st, SwapLog *lg)
 {
+    present_end();
     if (fullscreen) k_clear(sbuf[back], 4 * PLSZ);
     else { SetRast(&wrp, wrp.FgPen); }
     k_fill_begin();
     render_frame(&sim, &cfg, st);
     k_fill_end();
     overlay();
-    present(lg);
+    present_begin(lg);
+}
+
+static void draw_frame(RenderStats *st, SwapLog *lg)   /* the whole frame, swap included (M4's order) */
+{
+    draw_frame_begin(st, lg);
+    present_end();
 }
 
 static int fps_now = -1;               /* fps x 10 of the last 2 s, -1 before the first */
@@ -383,8 +405,15 @@ static int run(void)
     quit_why = 0;
     while (running) {
         struct IntuiMessage *msg;
-        ULONG now;
-        int dt, k;
+        ULONG now = now_ticks();
+        int dt = (int)(now - last), k;
+        if (dt < 0 || dt > 50) dt = 1;
+        last = now;
+        if (!paused) {                 /* M5: these ticks run while the last frame's swap waits for the display */
+            if (demo) { fr++; pose_step(&sim, fr); }
+            else for (k = 0; k < dt && k < CATCHUP; k++) sim_tick(&sim);   /* catch up, at most CATCHUP ticks per frame */
+        }
+        present_end();                 /* the frame shows; nothing below may race the swap task's RethinkDisplay */
 #ifdef ATL_MEASURE
         if (frame_hook) frame_hook(nfr, &st);
 #endif
@@ -402,15 +431,8 @@ static int run(void)
             }
         }
         if (!running) break;
-        now = now_ticks();
-        dt = (int)(now - last);
-        if (dt < 0 || dt > 50) dt = 1;
-        last = now;
-        if (!paused) {
-            if (demo) { fr++; pose_step(&sim, fr); }
-            else for (k = 0; k < dt && k < CATCHUP; k++) sim_tick(&sim);   /* catch up, at most CATCHUP ticks per frame */
-        }
-        draw_frame(&st, NULL);
+        if (swap_overlap) draw_frame_begin(&st, NULL);              /* the swap ends after the next ticks */
+        else draw_frame(&st, NULL);
         frames++; nfr++;
         if (now - mark >= 100) {                                      /* every 2 s */
             fps_now = (int)(frames * 500L / (long)(now - mark));
@@ -646,7 +668,7 @@ static int do_bench(void)
 
 /* ---------------------------------------------------------------- FLICKER */
 #ifdef ATL_MEASURE
-#define NLIVE 5                /* + D1 as M3 ran it, + D1 gradient without ScrollVPort below V39 */
+#define NLIVE 6                /* + D1 as M3 ran it, + D1 gradient without ScrollVPort below V39, + D1 with M4's swap order */
 #define NSHOTS 9               /* + the poses with water styles 0 and 2, the 2nd frame after opening, SCROLL */
 #else
 #define NLIVE 3
@@ -709,6 +731,8 @@ static int do_flicker(void)
             sn = pass < 3 ? 3 + 2 * pass : 3;
             water_arg = pass == 3 ? 0 : -1;
             scroll_v33 = pass == 4;
+            swap_overlap = pass != 5;
+            swap_async = swap_overlap && SWAP_ASYNC_DEFAULT;
             demo = 0; scene_n = sn;
             if (!open_display()) { pr("FAIL: cannot open the screen\n"); close_display(); break; }
             nstraddle = nskip = 0; nvb = 0; svp_lines = 100;
@@ -722,26 +746,29 @@ static int do_flicker(void)
                 last = now;
                 due += dt;
                 for (k = 0; k < dt && k < CATCHUP; k++) { sim_tick(&sim); ran++; }
-                draw_frame(&st, &lg[i]);
+                if (swap_overlap) draw_frame_begin(&st, &lg[i]);    /* as run(): the swap ends after the next ticks */
+                else draw_frame(&st, &lg[i]);
                 drawn += st.drawn;
                 dl = lg[i].b1 - lg[i].b0;
                 if (dl < 0) dl += 313;
                 if (dl < lo) lo = dl;
                 if (dl > hi) hi = dl;
             }
+            present_end();
             t1 = now_ticks();
             pr("live scene %ld%s (sim in real time, swap by %s): %ld frames in %ld ticks = %q fps; %ld sim ticks run of %ld due (%ld percent of real time); %ld polygons drawn per frame; swap call %ld..%ld lines; %s %ld/%ld\n",
-               (long)sn, pass == 3 ? ", as M3" : pass == 4 ? ", SCROLL (full gradient)" : "", swap_scroll ? "ScrollVPort" : "MakeScreen + RethinkDisplay", (long)n, (long)(t1 - t0), fps10((long)(t1 - t0), n),
+               (long)sn, pass == 3 ? ", as M3" : pass == 4 ? ", SCROLL (full gradient)" : pass == 5 ? ", M4 swap order (sim not inside the swap)" : "", swap_scroll ? "ScrollVPort" : "MakeScreen + RethinkDisplay", (long)n, (long)(t1 - t0), fps10((long)(t1 - t0), n),
                ran, due, due ? ran * 100 / due : 0L, drawn / n, (long)lo, (long)hi,
                swap_scroll ? "ScrollVPort calls into the next frame" : "RethinkDisplay spanned a vertical blank",
                swap_scroll ? (long)nstraddle : (long)nskip, (long)n);
-            pr("R live scene=%ld water=%ld scroll=%ld ticks=%ld frames=%ld sim=%ld due=%ld drawn=%ld straddle=%ld\n", (long)sn, (long)render_water_style, (long)swap_scroll,
+            pr("R live scene=%ld water=%ld scroll=%ld overlap=%ld ticks=%ld frames=%ld sim=%ld due=%ld drawn=%ld straddle=%ld\n", (long)sn, (long)render_water_style, (long)swap_scroll, (long)swap_overlap,
                (long)(t1 - t0), (long)n, ran, due, drawn / n, (long)nstraddle);
             close_display();
         }
         scene_n = 3; demo = 1;
         water_arg = -1;
         scroll_v33 = 0;
+        swap_overlap = 1; swap_async = SWAP_ASYNC_DEFAULT;
     }
 #ifdef ATL_MEASURE   /* measurement build (tests/emu/run.sh, ATL_MEASURE=1 ./build.sh): not in the release binary */
     {   /* what the per-line water costs a MakeScreen + RethinkDisplay swap (the KS1.3 path: MrgCop merges the UCopList

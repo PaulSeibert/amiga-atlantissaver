@@ -1,0 +1,4 @@
+3 creatures L2, 40 frames: per frame 49.9 front-facing; declined: a vertex outside 10.5, one row 0.0 (inside the buffer 0.0), row 0 0.0
+   outside ones with every vertex within a guard band of 32 / 64 / 96 / 128 px: 6.6 / 10.5 / 10.5 / 10.5
+5 creatures L2, 40 frames: per frame 71.0 front-facing; declined: a vertex outside 13.5, one row 0.0 (inside the buffer 0.0), row 0 0.0
+   outside ones with every vertex within a guard band of 32 / 64 / 96 / 128 px: 9.6 / 13.5 / 13.5 / 13.5

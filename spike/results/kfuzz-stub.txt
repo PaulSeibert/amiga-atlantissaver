@@ -1,0 +1,35 @@
+k_fuzz: M2 kernels against their C references (68000 under vamos) -- STUB BUILD, must fail
+  xform diff: v (-1442,1494,-200) m 16384 -1 1 / 13534 -4790 6280 / 0 16105 16383 t 323944138 1584187553 678029501 f 32767 c -17239 100: ref 4442 -30082 28381 asm -23131 -23131 -23131
+  xform diff: v (190,-422,489) m -9099 14225 3145 / -6453 -12284 6339 / -8052 -8090 -3591 t 0 0 68150 f 19105 c 2685 3830: ref 1927 2971 274 asm -23131 -23131 -23131
+  xform diff: v (-2514,2209,-1419) m 1767 -3567 -15893 / 16154 -1668 2171 / -2090 -15905 3336 t 0 0 -75329 f 256 c -2852 100: ref -1614 5839 -2407 asm -23131 -23131 -23131
+  xform diff: v (791,-2332,825) m -2665 8979 -8495 / -10092 -14533 -10066 / -7742 9177 5576 t -180578 133607 628012 f 29845 c 160 -1856: ref -4920 -5047 1053 asm -23131 -23131 -23131
+  xform diff: v (-662,1765,2132) m -24985 5449 2946 / -11258 -23466 -4604 / 24277 -2820 20291 t -1238765561 -1929128333 242515765 f 2 c 160 2200: ref 160 2201 31178 asm -23131 -23131 -23131
+  xform diff: v (-1156,32104,-743) m 16384 -1587 -12096 / 0 7293 4229 / -11643 16352 -13387 t 0 0 11186 f 256 c 26215 100: ref 18836 -27876 -32023 asm -23131 -23131 -23131
+k_xform: 2000 calls, 64758 vertices (535 calls with the table's focal): 2000 calls differ
+  deform diff: case 0 nv 27 ng 11 phase 568216124 thrash 1
+  deform diff: case 1 nv 124 ng 7 phase 382 thrash 160
+  deform diff: case 2 nv 87 ng 11 phase -83132324 thrash -27819
+  deform diff: case 3 nv 171 ng 9 phase 673 thrash 241
+k_deform: 2000 calls, 404093 group members: 2000 calls differ
+  cull diff: case 0 np 149: n 65 vs 0
+  cull diff: case 1 np 137: n 45 vs 0
+  cull diff: case 2 np 94: n 54 vs 0
+  cull diff: case 3 np 100: n 46 vs 0
+k_cull: 1000 calls, 75551 triangles (34514 front-facing): 987 calls differ
+  blit diff in frame 0 (1 triangles), plane 0
+  blit diff in frame 0 (1 triangles), plane 1
+  blit diff in frame 0 (1 triangles), plane 2
+k_blit_tri vs blit_quad 320x200x4: 2017 triangles in 127 frames (2017 declined by both), 14896 blits simulated: 495 frames differ, 1697 return codes differ, scratch left dirty 0, simulator errors 0
+  blit diff in frame 0 (28 triangles), plane 0
+  blit diff in frame 0 (28 triangles), plane 1
+  blit diff in frame 0 (28 triangles), plane 2
+k_blit_tri vs blit_quad 272x136x4: 504 triangles in 31 frames (504 declined by both), 3616 blits simulated: 124 frames differ, 412 return codes differ, scratch left dirty 0, simulator errors 0
+  guard diff in frame 0 (8 triangles), plane 0 row 101
+  guard diff in frame 0 (8 triangles), plane 1 row 100
+  guard diff in frame 0 (8 triangles), plane 2 row 101
+k_blit_tri with a 64 px guard band vs blit_quad on a 448x328 buffer, cropped: 2011 triangles (827 across an edge, 662 declined) in 118 frames: 455 frames differ, 1349 return codes differ, scratch left dirty 0, simulator errors 0
+  guard diff in frame 0 (12 triangles), plane 0 row 60
+  guard diff in frame 0 (12 triangles), plane 1 row 60
+  guard diff in frame 0 (12 triangles), plane 2 row 60
+k_blit_tri with a 32 px guard band vs blit_quad on a 336x200 buffer, cropped: 506 triangles (155 across an edge, 224 declined) in 31 frames: 124 frames differ, 282 return codes differ, scratch left dirty 0, simulator errors 0
+k_fuzz FAIL

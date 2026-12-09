@@ -23,6 +23,7 @@ struct IntuitionBase *IntuitionBase;
 struct GfxBase *GfxBase;
 extern struct ExecBase *SysBase;
 const char *kk = "k??";
+const char *outpfx = "Work:atl-";      /* result, shot and done file prefix (atlkern: Work:atk-) */
 static char kkbuf[8];
 
 int libs_open(void)
@@ -51,7 +52,7 @@ int out_open(const char *name)
 {
     char fn[64];
     int k = 0;
-    const char *p = "Work:atl-";
+    const char *p = outpfx;
     BPTR l = Lock((CONST_STRPTR)"Work:", ACCESS_READ);
     if (!l) { outf = Output(); out_own = 0; return 1; }
     UnLock(l);
@@ -171,7 +172,7 @@ void shot(const char *name)
 {
     char fn[64];
     int k = 0, n;
-    const char *p = "Work:atl-";
+    const char *p = outpfx;
     BPTR fh;
     while (*p) fn[k++] = *p++;
     for (p = kk; *p; ) fn[k++] = *p++;

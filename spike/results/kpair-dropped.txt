@@ -1,0 +1,17 @@
+k_blit_pair (two same-pen triangles sharing an edge as one XOR polygon) vs two k_blit_tri, software blitter, 8.12.2026: NOT pixel-identical -> lever dropped.
+Every lost pixel is in a sliver: an outer edge rasterizes onto the far side of the shared edge's dots, the two spans overlap and XOR cancels them.
+Kernel kept for the record: spike/src/kpair_dropped.s (k_blittri.s + k_blit_pair). Output of k_fuzz 10 10 10 3000:
+k_fuzz: M2 kernels against their C references (68000 under vamos)
+k_xform: 10 calls, 438 vertices (4 calls with the table's focal): 0 calls differ
+k_deform: 10 calls, 2259 group members: 0 calls differ
+k_cull: 5 calls, 278 triangles (94 front-facing): 0 calls differ
+k_blit_tri vs blit_quad 320x200x4: 21 triangles in 1 frames (2 declined by both), 332 blits simulated: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+k_blit_tri vs blit_quad 272x136x4: 8 triangles in 1 frames (0 declined by both), 134 blits simulated: 0 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+  pair diff: a (271,132) b (277,134) c (288,137) d (276,133): (276,133) lost (279,134) lost
+  pair diff: a (161,67) b (186,88) c (200,87) d (171,72): (168,70) lost (170,71) lost (172,72) lost (173,73) lost (174,73) lost (175,74) lost
+  pair diff: a (296,28) b (294,28) c (300,27) d (127,105): (298,27) lost (299,27) lost (297,28) lost
+  pair diff: a (115,162) b (119,163) c (136,166) d (131,165): (118,162) lost (122,163) lost (126,164) lost (130,165) lost
+k_blit_pair vs 2 x k_blit_tri 320x200x4: 3009 pairs in 277 frames, 1120 merged: 6 frames differ, scratch left dirty 0, simulator errors 0
+k_fuzz FAIL
+
+[exited with code 0]

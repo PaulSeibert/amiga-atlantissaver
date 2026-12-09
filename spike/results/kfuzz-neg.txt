@@ -1,0 +1,24 @@
+
+warning 2058 in line 439 of "../src/asm/k_blittri.s": short-branch to following instruction turned into a nop
+>        bne.s   .u1
+k_fuzz: M2 kernels against their C references (68000 under vamos)
+k_xform: 300 calls, 10246 vertices (171 calls with the table's focal): 0 calls differ
+k_deform: 300 calls, 63987 group members: 0 calls differ
+k_cull: 150 calls, 11394 triangles (5109 front-facing): 0 calls differ
+  blit diff in frame 0 (2 triangles), plane 0
+  blit diff in frame 0 (2 triangles), plane 1
+  blit diff in frame 0 (2 triangles), plane 2
+k_blit_tri vs blit_quad 320x200x4: 3016 triangles in 197 frames (478 declined by both), 44872 blits simulated: 478 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+  blit diff in frame 5 (21 triangles), plane 0
+  blit diff in frame 5 (21 triangles), plane 1
+  blit diff in frame 5 (21 triangles), plane 2
+k_blit_tri vs blit_quad 272x136x4: 770 triangles in 48 frames (126 declined by both), 11375 blits simulated: 111 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+  guard diff in frame 1 (15 triangles), plane 0 row 28
+  guard diff in frame 1 (15 triangles), plane 1 row 28
+  guard diff in frame 1 (15 triangles), plane 2 row 28
+k_blit_tri with a 64 px guard band vs blit_quad on a 448x328 buffer, cropped: 3010 triangles (1281 across an edge, 974 declined) in 209 frames: 196 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+  guard diff in frame 2 (29 triangles), plane 0 row 111
+  guard diff in frame 2 (29 triangles), plane 1 row 116
+  guard diff in frame 2 (29 triangles), plane 2 row 116
+k_blit_tri with a 32 px guard band vs blit_quad on a 336x200 buffer, cropped: 759 triangles (196 across an edge, 354 declined) in 55 frames: 55 frames differ, 0 return codes differ, scratch left dirty 0, simulator errors 0
+k_fuzz FAIL

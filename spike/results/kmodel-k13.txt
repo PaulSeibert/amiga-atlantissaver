@@ -1,0 +1,71 @@
+==================== M2 kernels, m2k-k13-r2 (M0 costs from k13-run1)
+   check kxcheck: calls=64 bad=0
+   check kdcheck: kind=0 bad=0
+   check kdcheck: kind=1 bad=0
+   check kccheck: m=50 bad=0
+   check kccheck: m=100 bad=0
+   check kccheck: m=200 bad=0
+   check kreport: tris=1500 frames=60 declined=23 diff=0 csold=7CF0D702 csnew=7CF0D702
+1. transform + project (fit: us per call + us per vertex)
+   C xform_project       166 +  175.6 us/vertex
+   k_xform, divs.w       205 +  168.8 us/vertex
+   k_xform, table        184 +  143.4 us/vertex
+2. deformation per creature (us): shark 38 mutable C 1425, shark 38 mutable asm 990, whale 64 mutable C 1690, whale 64 mutable asm 1055; per mutable vertex C 32.0, asm 21.3
+2b. cull + shade + key (fit: us per call + us per triangle)
+   C cull_shade          188 +   83.4 us/triangle
+   k_cull                187 +   74.6 us/triangle
+3. triangle fill (us per triangle): filler  real/CPU-only  pens  area  pixels  us  blitter polls/tri
+   blit_quad   real flat     30   41.6    1110     0.0
+   blit_quad   real flat    100  119.8    1350     0.0
+   blit_quad   real flat    300  334.3    1780     0.0
+   blit_quad   real flat    800  856.0    2767     0.0
+   blit_quad   CPU  flat     30   41.6     850     0.0
+   blit_quad   CPU  flat    100  119.8     850     0.0
+   blit_quad   CPU  flat    300  334.3     840     0.0
+   blit_quad   CPU  flat    800  856.0     867     0.0
+   k_blit_tri  real flat     30   41.6     820     2.0
+   k_blit_tri  real flat    100  119.8    1012    10.6
+   k_blit_tri  real flat    300  334.3    1440    30.8
+   k_blit_tri  real flat    800  856.0    2367    75.6
+   k_blit_tri  real dither   30   41.6     840     2.7
+   k_blit_tri  real dither  100  119.8    1062    12.2
+   k_blit_tri  real dither  300  334.3    1560    34.8
+   k_blit_tri  real dither  800  856.0    2600    84.1
+   k_blit_tri  CPU  flat     30   41.6     640     0.0
+   k_blit_tri  CPU  flat    100  119.8     638     0.0
+   k_blit_tri  CPU  flat    300  334.3     640     0.0
+   k_blit_tri  CPU  flat    800  856.0     633     0.0
+   k_blit_tri+guard real flat     30   41.6     880     2.0
+   k_blit_tri+guard real flat    100  119.8    1088    10.6
+   k_blit_tri+guard real flat    300  334.3    1520    30.8
+   k_blit_tri+guard real flat    800  856.0    2467    75.6
+   k_blit_tri+guard CPU  flat     30   41.6     700     0.0
+   k_blit_tri+guard CPU  flat    100  119.8     712     0.0
+   k_blit_tri+guard CPU  flat    300  334.3     720     0.0
+   k_blit_tri+guard CPU  flat    800  856.0     733     0.0
+   fit blit_quad   CPU-only flat: 844 us + 0.02 us/pixel
+   fit blit_quad   real flat: 1079 us + 1.99 us/pixel
+   fit k_blit_tri  CPU-only flat: 640 us + -0.01 us/pixel
+   fit k_blit_tri  real flat: 776 us + 1.87 us/pixel
+   fit k_blit_tri  real dither: 795 us + 2.13 us/pixel
+   fit k_blit_tri+guard CPU-only flat: 704 us + 0.04 us/pixel
+   fit k_blit_tri+guard real flat: 840 us + 1.92 us/pixel
+scenes: swap term = live minus draw-only, mean over the scenes: 17.3 ms
+   LOD fish variant                         tris  vis  pixels  pred draw ms (parts)  meas draw ms  pred fps  meas fps
+   L1  3   all kernels + guard band        210  87.0   5816   138.2 (deform 2.6, xform 24.6, cull 16.2, sort 8.7, fill 84.3, clear 1.7, own 0.1)   137.0   6.43   6.21
+   L2  3   C (M0 pipeline)                 106  49.3   6042   101.1 (deform 2.3, xform 15.2, cull 9.4, sort 2.9, fill 65.2, clear 6.0, own 0.1)   109.0   8.44   8.16
+   L2  3   asm math + blit_quad            106  49.2   6046    97.6 (deform 1.5, xform 12.6, cull 8.5, sort 2.9, fill 65.1, clear 6.9, own 0.1)   104.0   8.70   8.42
+   L2  3   C math + k_blit_tri             106  49.3   6042    85.5 (deform 2.3, xform 15.2, cull 9.4, sort 2.9, fill 49.6, clear 6.0, own 0.1)    94.0   9.72   9.32
+   L2  3   all kernels, k_blit_tri         106  49.2   6046    82.0 (deform 1.5, xform 12.6, cull 8.5, sort 2.9, fill 49.5, clear 6.9, own 0.1)    89.0  10.06   9.88
+   L2  3   all kernels + guard band        106  49.2   6046    85.5 (deform 1.5, xform 12.6, cull 8.5, sort 2.9, fill 52.9, clear 6.9, own 0.1)    83.0   9.73  10.00
+   L2  5   C (M0 pipeline)                 152  71.0   9008   143.3 (deform 3.4, xform 21.9, cull 13.6, sort 3.8, fill 94.6, clear 6.0, own 0.1)   160.0   6.22   5.66
+   L2  5   all kernels + guard band        152  70.9   9014   120.4 (deform 2.3, xform 18.1, cull 12.3, sort 3.8, fill 76.9, clear 6.9, own 0.1)   119.0   7.26   6.83
+triangle budget, 3 creatures (shark/dolphin/whale split of D1), V = 0.8 P, 45 % visible, all kernels:
+    6046 px  8 fps (frame     125.0 ms incl. swap): C P <=  116 (~52 drawn), all kernels + guard band P <=  146 (~66 drawn)
+    6046 px  8 fps (70 % rule  87.5 ms incl. swap): C P <=   64 (~29 drawn), all kernels + guard band P <=   80 (~36 drawn)
+    6046 px 12 fps (frame      83.3 ms incl. swap): C P <=   58 (~26 drawn), all kernels + guard band P <=   74 (~33 drawn)
+    6046 px 12 fps (70 % rule  58.3 ms incl. swap): C P <=   22 (~10 drawn), all kernels + guard band P <=   28 (~13 drawn)
+   12092 px  8 fps (frame     125.0 ms incl. swap): C P <=  100 (~45 drawn), all kernels + guard band P <=  126 (~57 drawn)
+   12092 px  8 fps (70 % rule  87.5 ms incl. swap): C P <=   46 (~21 drawn), all kernels + guard band P <=   60 (~27 drawn)
+   12092 px 12 fps (frame      83.3 ms incl. swap): C P <=   40 (~18 drawn), all kernels + guard band P <=   52 (~23 drawn)
+   12092 px 12 fps (70 % rule  58.3 ms incl. swap): C P <=    0 (~0 drawn), all kernels + guard band P <=    8 (~4 drawn)

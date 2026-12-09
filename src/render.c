@@ -115,7 +115,7 @@ int render_shade_pen(LONG d, int far_set)
 {
     int steps = far_set ? 6 : 8, pen;
     if (d < 0) d = 0;
-    pen = (int)((d * steps) >> 14);
+    pen = far_set ? (int)(((d << 2) + (d << 1)) >> 14) : (int)(d >> 11);   /* d * steps >> 14 without a 32-bit multiply */
     if (pen >= steps) pen = steps - 1;
     return pen + (far_set ? PEN_FAR : PEN_NEAR);
 }
@@ -134,7 +134,7 @@ static int cull_shade(const MeshLod *lod, const Proj *p, int far_set, const UBYT
             continue;                                       /* back face (screen winding, y down) */
         k = (LONG)p->sz[a] + p->sz[b] + p->sz[cc];
         if (q->n == 4)
-            k = (k + p->sz[q->v[3]]) * 3 / 4;               /* comparable with a triangle's sum */
+            k = ((k + p->sz[q->v[3]]) * 3) >> 2;           /* comparable with a triangle's sum (k > 0) */
         d = ((LONG)q->nx * l0 + (LONG)q->ny * l1 + (LONG)q->nz * l2) >> 14;
         pen = render_shade_pen(d, far_set);
         key[n] = k;

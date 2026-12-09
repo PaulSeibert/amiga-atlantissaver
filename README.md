@@ -9,9 +9,10 @@
   Freeware by Paul Seibert &middot; &copy; 2026 Desert Palms Software
 </p>
 
-> **Status: specified, not yet implemented.** The contract is [docs/SPEC.md](docs/SPEC.md).
-> No frame rate has been measured yet; the first milestone is a measuring spike. This README will
-> be rewritten with screenshots, a demo GIF, measured speeds and download links when 1.0 ships.
+> **Status: milestone M2 (work in progress, not released).** The simulation, the renderer and the
+> window / full-screen shell run on Kickstart 1.3 and 3.1 with the default scene of a shark, a dolphin
+> and the mother whale. Measured speeds are in [docs/SPEC.md](docs/SPEC.md) section 9. The finished
+> README (screenshots, GIF, download links) comes with 1.0.
 
 ---
 
@@ -49,8 +50,10 @@ sort can show errors where two creatures overlap; not tested on real hardware.
 
 ## Building from source
 
-`./build.sh` (needs Docker with `amigadev/crosstools:m68k-amigaos`, and Python 3). Not buildable
-until milestone M1 lands source in `src/`.
+`./build.sh` (needs Docker with `amigadev/crosstools:m68k-amigaos`, and Python 3) builds
+`build/atlantissaver` and a test boot disk `build/atl-m2.adf`. Run it as `atlantissaver [FULL] [NOBLIT]
+[SEED n] [LOD n]`; keys F (window / full screen), Space (pause), Esc or Q (quit). `REPORT`, `BENCH` and
+`FLICKER` are the test commands (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
 
 ## Testing
 
@@ -60,9 +63,9 @@ on WinUAE KS1.3 and KS3.1 (SPEC section 7).
 ## Repository layout
 
 ```
-src/            C and assembly sources (milestone M1 onward)
+src/            C sources and the two assembly fillers from Rubik (milestone M2)
 tests/          host tests, vamos fill test, boot-disk scripts
-tools/          mksin.py, mkmesh.py, ref_model.py, mkicon.py
+tools/          mksin.py, mkatan.py, mkmesh.py, ref_model.py, gen-build.sh, mkicon.py
 art/            icon art (placeholders until M4)
 docs/           SPEC.md, DEVELOPMENT.md, media/
 Atlantissaver.readme  Aminet readme (draft)

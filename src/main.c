@@ -27,6 +27,7 @@
 #include "render.h"
 #include "report.h"
 #include "kernels.h"
+#include "fixmath.h"
 
 extern struct ExecBase *SysBase;
 static const char version[] __attribute__((used)) = "$VER: atlantissaver 0.2 (9.12.2026) M2";
@@ -380,7 +381,19 @@ static int do_bench(void)
     t0 = now_ticks();
     for (i = 0; i < 500; i++) sim_tick(&sim);
     tsim = tdiff(t0);
-    pr("500 ticks of all 7 creatures: %ld ticks = %q us per tick\n", tsim, (tsim * 200000L / 500 + 5) / 10 * 1);
+    pr("500 ticks of all 7 creatures: %ld ticks = %q us per tick\n", tsim, tsim * 400L);
+    {   /* what a tick is made of: 400 calls each of the fixed-point helpers (us per call) */
+        long acc = 0;
+        t0 = now_ticks();
+        for (i = 0; i < 400; i++) acc += atan2_a(1000000L + i * 7919L, 3000000L - i * 104729L);
+        pr("   atan2_a %q us, ", tdiff(t0) * 500L);
+        t0 = now_ticks();
+        for (i = 0; i < 400; i++) acc += hyp_l(1000000L + i * 7919L, 3000000L - i * 104729L);
+        pr("hyp_l %q us, ", tdiff(t0) * 500L);
+        t0 = now_ticks();
+        for (i = 0; i < 400; i++) acc += sin30(i * 1000003L) + cos30(i * 999983L);
+        pr("sin30+cos30 %q us per call pair (checksum %ld)\n", tdiff(t0) * 500L, acc);
+    }
     for (c = 0; c < 6; c++) {
         render_default_cfg(&cfg, 0);
         cfg.lod = (short)cases[c].lod;
@@ -405,6 +418,36 @@ static int do_bench(void)
         k_fill_close();
     }
     pr("kernel counters: blitter polygons %ld, CPU polygons %ld\n", k_fills_blit, k_fills_cpu);
+    {   /* the real loop: seeded simulation in 1/50 s ticks (catch-up capped at 5 per frame) + draw, as run() */
+        int fr, simticks = 0, wanted = 0;
+        long drawn = 0;
+        ULONG last, t1;
+        render_default_cfg(&cfg, 0);
+        sim_init(&sim, 1);
+        deform_init();
+        fill_blit = k_fill_open(bplanes, SW / 8, SW, SH, 4, 1);
+        for (i = 0; i < 16; i++) k_fill_pen(i, i, i);
+        last = t0 = now_ticks();
+        for (fr = 0; fr < 60; fr++) {
+            ULONG now = now_ticks();
+            int dt = (int)(now - last), k;
+            if (dt < 0 || dt > 25) dt = 1;
+            last = now;
+            wanted += dt;
+            for (k = 0; k < dt && k < 5; k++) { sim_tick(&sim); simticks++; }
+            k_clear(bplanes[0], 4 * PLSZ);
+            k_fill_begin();
+            render_frame(&sim, &cfg, &st);
+            k_fill_end();
+            drawn += st.drawn;
+        }
+        WaitBlit();
+        t1 = now_ticks();
+        pr("real loop, seed 1: 60 frames in %ld ticks = %q fps; %ld sim ticks run of %ld due (%ld percent of real time); %ld polygons drawn per frame\n",
+           (long)(t1 - t0), fps10((long)(t1 - t0), 60), (long)simticks, (long)wanted,
+           wanted ? (long)simticks * 100 / wanted : 0L, drawn / 60);
+        k_fill_close();
+    }
     out_close();
     FreeMem(mem, 4 * PLSZ);
     return 0;

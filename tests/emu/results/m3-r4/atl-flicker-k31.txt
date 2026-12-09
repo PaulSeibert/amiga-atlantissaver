@@ -1,0 +1,12 @@
+double-buffered, MakeScreen + RethinkDisplay: 150 frames in 1257 ticks = 6.0 fps (blitter filler on), screen top at raster line 44
+  swap call (start -> done) takes 12/87/312 raster lines min/avg/max, starts at lines 260..240
+  vertical blanks per swap 3.34; RethinkDisplay spanned a vertical blank (no extra WaitTOF): 150/150 -> FLICKER clean (new copper list takes effect at a frame start)
+double-buffered, ScrollVPort + WaitTOF: 150 frames in 1052 ticks = 7.1 fps (blitter filler on), screen top at raster line 44
+  swap call (start -> done) takes 76/76/80 raster lines min/avg/max, starts at lines 52..52
+  vertical blanks per swap 2.00; ScrollVPort calls that ran into the next frame: 0/150 -> FLICKER clean
+live scene 3 (sim in real time, swap by ScrollVPort): 150 frames in 843 ticks = 8.9 fps; 839 sim ticks run of 839 due (100 percent of real time); 30 polygons drawn per frame; swap call 76..80 lines; ScrollVPort calls into the next frame 0/150
+R live scene=3 scroll=1 ticks=843 frames=150 sim=839 due=839 drawn=30 straddle=0
+live scene 5 (sim in real time, swap by ScrollVPort): 150 frames in 1452 ticks = 5.2 fps; 1191 sim ticks run of 1442 due (82 percent of real time); 43 polygons drawn per frame; swap call 76..80 lines; ScrollVPort calls into the next frame 0/150
+R live scene=5 scroll=1 ticks=1452 frames=150 sim=1191 due=1442 drawn=43 straddle=0
+live scene 7 (sim in real time, swap by ScrollVPort): 150 frames in 2056 ticks = 3.6 fps; 1192 sim ticks run of 2044 due (58 percent of real time); 72 polygons drawn per frame; swap call 76..80 lines; ScrollVPort calls into the next frame 0/150
+R live scene=7 scroll=1 ticks=2056 frames=150 sim=1192 due=2044 drawn=72 straddle=0

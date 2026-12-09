@@ -206,16 +206,24 @@ visually in M0. (The first draft's "bounding-sphere sorting with intersections" 
   identical whichever vertex is repeated (0 of 1466).
   Flat shading: each polygon's pen from the light dot product (Rubik's light model, same constants
   style).
-- **M2 as built.** Pens: 0 water, 1..8 near (intensity 0.3 to 1.0 of the original's material colour), 9..14
-  the same six steps a third of the way to the water colour (used beyond 140,000 tank units), 15 text. The
-  original's ambient 0.1 would be as dark as the water on a 4-bit palette, so the ladder starts at 0.3
-  (**deviation**; creatures are dim against the darker water bands: a look decision for Paul, one constant).
+- **As built (M3).** Pens: 0 water (= band 0, the colour above the first copper MOVE), 1..8 near (intensity
+  **0.5** to 1.0 of the original's material colour; M2 had 0.3), 9..14 the same six steps half way to the middle
+  water colour (used beyond 140,000 tank units), 15 text. The bands run as in the original's `do_gradient`:
+  **(0, .4, .7) at the top of the screen to (0, .025, .09) at the bottom** (M2 had them upside down, a bug;
+  `tests/host_render.c` checks the order now). The original's ambient is only (0, .05, .1) with diffuse from
+  above, so its creatures are dark-bellied too; on a 4-bit palette the M2 ladder from 0.3 left them dim against
+  the middle and lower bands, so the default ladder starts at 0.5 (`render_palette_style` 1, **deviation, a
+  look proposal for Paul**: style 0 = M2's ladder, style 2 = style 1 plus a highlight pen for the original's
+  specular; screenshots of all three on both Kickstarts in `tests/emu/results/m3-r2/`).
   Window mode: a 256 x 160 off-screen bitmap (x doubled on a hires Workbench), focal 220, copied with
   `BltBitMapRastPort` after `WaitTOF`, pens dithered to the Workbench palette (`nearest_pens`), the title
   shows the frame rate. Full screen: 320 x 200 x 4, `UCopList` water gradient, blank pointer, any key or mouse
-  click ends it; **no on-screen text** (the frame rate is in the window title and in `BENCH`/`FLICKER`). Only
-  the shark, the dolphin and the mother whale are drawn (D1); the other three sharks and the baby are
-  simulated but never drawn.
+  click ends it; **no on-screen text** (the frame rate is in the window title and in `BENCH`/`FLICKER`).
+  **Scenes (M3, option `SCENE`):** 3 (default, D1) = the original run with its own option `-num_sharks 1`: one
+  shark, the dolphin and the mother whale drawn and simulated; the baby whale is not ticked (it is never drawn
+  in D1 and steers nothing, so this changes nothing that is shown); 5 = `-num_sharks 3`, three sharks, the
+  dolphin and the mother whale; 7 = the original's default, all seven drawn and simulated. `REPORT` keeps the
+  seven-creature simulation. The model test proves the one-shark scene against `tools/ref_model.py --sharks 1`.
 - Double buffering as Rubik: draw into the hidden bitmap, show it with `ScrollVPort` + `WaitTOF` on
   graphics V39+, `MakeScreen` + `RethinkDisplay` below that; swap only between screen top + 8 and
   line 300 minus the longest call seen; `FLICKER` measures it.
@@ -226,12 +234,15 @@ Fixed-point port of `SharkPilot`, `SharkMiss`, `WhalePilot` and the `InitFishs` 
 (`sim.c`), with our own 32-bit LCG (same generator in `tools/ref_model.py`) so a seeded run is
 reproducible. Because the original is per frame at 40 fps, the Amiga advances the simulation in
 **1/50 s ticks** with each per-frame increment scaled by 0.8 (0.020 s / 0.025 s, derived) and,
-like Rubik, catches up at most five ticks per drawn frame, so creatures move at about the original
-real-time speed at any frame rate. **M2 measured this and it does not hold on a stock A500** (section 9):
-one tick of the seven creatures costs about 29 ms in C, so five ticks per frame already cost more than the
-frame, and the world runs at about a third of real time. Decision needed (not taken here): assembly
-kernels for `atan2_a`, `hyp_l` and `advance` (M3), a coarser tick (for example 25 Hz with steps x 2), or
-simulating only what is on screen. The look is calibrated against the original running on the PC
+catches up at most **eight** ticks per drawn frame (M3; Rubik's five cannot reach real time below 10 fps),
+so creatures move at the original's real-time speed down to 6.25 fps. M2 measured 29 ms per tick of the
+seven creatures in C (the world ran at 47 percent of real time). **M3 kept the 1/50 s tick and its exactness
+(D2)** and removed the cost: every libgcc call in the tick (`__mulsi3`, `__udivsi3`, `__muldi3`, `__umodsi3`)
+is replaced by exact integer code (`src/imath.h`: `mulu.w` products, 64-bit products from four `mulu.w`,
+shift-subtract quotients, one `divu` for the random modulo), so the states are bit for bit those of M2
+(`REPORT` unchanged on the host, under vamos and on both Kickstarts); and the D1 scene simulates its three
+creatures (above). One tick: **4.0 ms** for the D1 scene, 10.4 ms for five creatures, 14.4 ms for seven (M2:
+28.8). No coarser tick was needed. The look is calibrated against the original running on the PC
 (`xscreensaver` GL hacks in WSL, M0), not against numbers alone.
 
 ## 6. Platform
@@ -291,11 +302,11 @@ stays as a fallback (`NOBLIT`, and non-68000 CPUs where the blitter path is off)
 
 | Item | Target | Status |
 |---|---|---|
-| A500 KS1.3 full screen, default scene (D1: 3 creatures at L2) | about 8 fps | 5 creatures at L2: **5.7 fps measured**; 3 creatures (shark, dolphin, whale) at L2: about 8 fps **predicted, to be measured in M2** |
+| A500 KS1.3 full screen, default scene (D1: 3 creatures at L2) | about 8 fps | **M3: 8.6 fps live at 100 percent of real time** (KS3.1 8.9); worst case all three close in view 6.8 fps (KS3.1 7.7) |
 | 68020/A1200 same binary | adaptive LOD fills the ladder up to L0 | **target**, measure when M2 runs |
 | Frame budget | average <= 70 percent, worst <= 100 percent at the chosen rate | rule from the engineering standards; the 70 percent rule is not met at 8 fps on the A500 (note it in the readme) |
 | Chip RAM | 64,000 bytes buffers + small | derived |
-| Executable | < 80 KB | **target** |
+| Executable | < 80 KB | 79,600 bytes (M3) |
 
 **M2 measured (9.12.2026, `atlantissaver BENCH` and `FLICKER`, WinUAE cycle-exact A500, results in DEVELOPMENT.md).**
 Scene: the shark, the dolphin and the mother whale at fixed poses, all in view (M2 default, D1), 40 frames per timing.
@@ -335,6 +346,27 @@ into the next frame: clean**. `REPORT` (125 lines: seeded state after 0, 100 and
 frame checksums of nine seeded frames) is **byte-identical to the host on KS1.3, KS3.1, and on the 68000 build
 under vamos**; the executable is 69,696 bytes (target < 80 KB).
 
+**M3 measured (8.12.2026, kernels integrated, branch `m3-int`; raw files in `tests/emu/results/m3-r1`, `-r2`,
+`-r3`, `-r4`).** The saver as it runs (`FLICKER`, full screen, the scene simulated in real time with catch-up 8,
+swap every frame, 150 frames; KS1.3 `MakeScreen` + `RethinkDisplay`, KS3.1 `ScrollVPort`):
+
+| Live scene | KS1.3 | KS3.1 |
+|---|---|---|
+| **3 (D1: shark, dolphin, whale), L2** | **8.6 fps, 100 percent of real time** | **8.9 fps, 100 percent** |
+| 5 (three sharks, dolphin, whale) | 5.1 fps, 80 percent | 5.2 fps, 82 percent |
+| 7 (all, the original's default) | 3.6 fps, 57 percent | 3.6 fps, 58 percent |
+
+FLICKER clean in all of them (every `RethinkDisplay` spanned a vertical blank; no `ScrollVPort` call ran into the
+next frame). `BENCH` (no display swap): the D1 real loop over 250 frames 11.4 fps (slowest 50 frames 10.3) KS1.3,
+12.6 (11.2) KS3.1, both at 100 percent; with the C kernels (`NOKERNEL`) 10.1 / 11.0. Worst case, all three creatures
+posed close in view (53 polygons filled) with the D1 simulation ticking behind: **6.8 fps KS1.3, 7.7 fps KS3.1**
+(C kernels 6.0 / 6.6), so a frame where all three come close at once falls below 8 fps. Render only, posed:
+8.4 / 9.6 fps (C kernels 7.4 / 8.2; M2 7.1 / 7.9). The kernels: transform + project 145 us per vertex (C 169,
+68000 cycle profile), cull + shade + key, deformation, triangles on the blitter through `k_blit_tri` with a 64 px
+guard band (clipped triangles no longer fall back to the C filler); all bit-identical to the C references
+(`REPORT` byte-identical between the C and the assembly kernels on the host, under vamos and on both Kickstarts).
+Executable 79,600 bytes (target < 80 KB: close); chip RAM adds the guard-band scratch plane (18,424 bytes).
+
 **Decisions (Paul, 8.12.2026):**
 - **D1, default scene on a stock A500: three creatures (shark, dolphin, whale) at L2, aiming for
   8 fps** (about 8 fps is predicted, not yet measured: M2 measures it). A second shark and more
@@ -345,6 +377,11 @@ under vamos**; the executable is 69,696 bytes (target < 80 KB).
   the CPU sets up the next triangle while the blitter fills.
 - **D2, original quirks: replicate the original exactly** (including the shark wander flip that is
   effectively a no-op). `tools/ref_model.py` stays the oracle, so tests prove "same as the original".
+- **M3 status of D1: met in the live loop** (8.6 fps KS1.3, 8.9 fps KS3.1, world at 100 percent of real time),
+  not in the worst case of all three creatures close in view (6.8 / 7.7 fps). **For Paul to confirm:** the D1 scene
+  is the original with `-num_sharks 1` (exact against the reference with that option) rather than one shark out of
+  the four the original simulates by default (not exact: the sharks steer around each other and share the random
+  numbers), and the default palette ladder starts at 0.5 (section 5.5).
 
 ## 10. Production
 
@@ -374,9 +411,16 @@ goldens, packaging); at most 2 emulator jobs at once (shared emulator lock).
 **M2 status (9.12.2026): done in C, with two findings (section 9): 8 fps is 7.1 (KS1.3) / 7.9 (KS3.1) for the render
 alone, and the simulation costs 29 ms per tick, so the live scene runs below 5 fps and below real time.**
 
-**Open items:** (1) D1's 8 fps: measured, missed by 11 percent on KS1.3, and the simulation cost needs a decision (section 5.6); (2) the 70 percent frame rule is not met at 8 fps; (3) look
-check of L1/L2 meshes (thin tips lost); (4) interpenetration artefacts; (5) the verbatim licence notices are pasted at release
-time; (6) no real-hardware proof.
+**M3 status (8.12.2026, branch `m3-int`): kernels integrated, simulation cost solved without changing D2, D1 met in
+the live loop (section 9).**
+
+**Open items:** (1) D1 worst case (all three close in view) 6.8 fps on KS1.3; remaining measured levers: the swim
+offsets (`deform_offsets`, about 7 ms per frame), the depth sort and draw loop (about 9 ms), the matrices (about 3 ms);
+(2) the 70 percent frame rule is not met at 8 fps; (3) look check of L1/L2 meshes (thin tips lost) and, seen in the
+host pictures of the CPU filler (`tests/run_palette_preview.sh`), creatures that break into slivers with water
+showing through at every LOD, also with back-face culling off (the blitter screenshots look solid): to be
+explained; (4) interpenetration artefacts; (5) the verbatim licence notices are pasted at release time; (6) no
+real-hardware proof; (7) Paul's confirmations of the D1 scene and the palette (section 9).
 
 ## Appendix: corrections to the first draft
 
@@ -399,3 +443,4 @@ time; (6) no real-hardware proof.
 | 0.1 | 8.12.2026 | First specification, from the xscreensaver sources as read 8.12.2026 |
 | 0.2 | 8.12.2026 | M0 spike merged; D1 (3 creatures at L2) and D2 (replicate the original) decided by Paul: measured costs (section 9), polygon/vertex corrections (891 / 652), position range, triangle top-vertex rule, `UCopList` proved, L2 default, decisions D1 and D2 |
 | 0.3 | 9.12.2026 | M1/M2 built and measured: L3 mesh level and exact counts, palette ladder from 0.3, window and full-screen shell, `REPORT` equal on both Kickstarts, `BENCH` and `FLICKER` numbers, finding that the 1/50 s tick simulation (29 ms per tick in C) cannot run in real time on a stock A500, section 5.6 and 9 updated |
+| 0.4 | 8.12.2026 | M3 integration: 68000 kernels behind the kernel boundary (`NOKERNEL` keeps the C path), scenes 3 / 5 / 7 (D1 = `-num_sharks 1`, baby not ticked), exact libgcc-free tick (4.0 ms D1), catch-up 8, gradient right way up, palette ladder from 0.5 (proposal), live D1 8.6 fps KS1.3 / 8.9 KS3.1 at 100 percent real time |

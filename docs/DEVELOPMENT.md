@@ -201,3 +201,21 @@ double-buffered, ScrollVPort + WaitTOF: 150 frames in 1201 ticks = 6.2 fps (blit
 `REPORT` (125 lines) is byte-identical to `build/report-host.txt` on both Kickstarts
 (`ATL_REPORT_FILE=... tests/run_report_test.sh`) and under vamos (`tests/run_vamos_report_test.sh`, no emulator).
 Executable 69,696 bytes. Screenshots looked at: `build/emu/k13/shot-*.png`, `build/emu/k31/shot-*.png`.
+
+## Recorded results, M3 integration (8.12.2026, WinUAE cycle-exact, branch `m3-int`)
+
+Raw files in `tests/emu/results/m3-r1` (first run, commit 881659d), `m3-r2` (BENCH 250-frame real loops and the
+posed worst case, palette screenshots), `m3-r3` (KS1.3 live FLICKER) and `m3-r4` (KS3.1 live FLICKER). `REPORT`
+from the kernel build is byte-identical to the host on both Kickstarts (m3-r1, m3-r2).
+
+| | KS1.3 | KS3.1 |
+|---|---|---|
+| Live D1 (full screen, sim in real time, swap) | **8.6 fps, 100 percent** | **8.9 fps, 100 percent** |
+| Live scene 5 / 7 | 5.1 fps 80 percent / 3.6 fps 57 percent | 5.2 fps 82 percent / 3.6 fps 58 percent |
+| BENCH D1 real loop, 250 frames (slowest 50) | 11.4 (10.3) fps; C kernels 10.1 | 12.6 (11.2); C 11.0 |
+| BENCH posed worst case + D1 sim | 6.8 fps; C 6.0 | 7.7; C 6.6 |
+| Render only, posed L2 (53 filled) | 8.4 fps; C 7.4 (M2 7.1) | 9.6; C 8.2 (M2 7.9) |
+| Sim tick D1 / 5 / 7 creatures | 4.0 / 10.5 / 14.5 ms (M2 7: 28.8) | 4.0 / 10.4 / 14.4 |
+
+68000 cycle profile (tests/prof, no wait states, 3 posed creatures): transform 10.5 ms with the kernel (C 12.2),
+the swim offsets 6.9 ms (9.7 before imath.h), deformation 1.3 ms, the whole projection 28 ms (33 at M2).

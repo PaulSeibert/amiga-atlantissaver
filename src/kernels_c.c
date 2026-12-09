@@ -26,7 +26,7 @@ extern struct ExecBase *SysBase;
 #endif
 
 int k_skip_fill;
-int k_blit020;                         /* 1: the blitter filler on a 68020+ too (BENCH on the A1200) */
+int k_blit020 = 1;                     /* 1 (M5): the blitter filler on a 68020+ too; 0: Rubik's rule (CPU there) */
 int k_asm = 1;
 void (*k_trace)(const short *x, const short *y, int pen);   /* debugging: sees every quad */
 long k_fills_blit, k_fills_cpu;

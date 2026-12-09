@@ -91,7 +91,8 @@ void k_fill_tri(const short *x, const short *y, int pen);
 
 /* Diagnostics (BENCH): fills skipped when non-zero; counters of what was drawn. */
 extern int k_skip_fill;
-extern int k_blit020;                         /* the blitter filler on a 68020+ too (off: Rubik's rule, the CPU wins there) */
+extern int k_blit020;                         /* 1 (M5): the blitter filler on a 68020+ too (A1200 measured: 20.0 against
+                                                 15.4 fps); 0: Rubik's rule, the CPU filler there */
 extern void (*k_trace)(const short *x, const short *y, int pen);   /* debugging hook */
 extern long k_fills_blit, k_fills_cpu;
 

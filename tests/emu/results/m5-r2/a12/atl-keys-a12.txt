@@ -1,0 +1,146 @@
+R inject step=0 code=37 qual=0 class=1 frame=4
+R key step=1 code=37 act=32 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=1 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=14
+R frame step=0 creatures=2 polys=63 drawn=31 verts=42 helptext=0 statustext=0 full=0 ticks=44 title=Atlantissaver 1-7 +- creatures  L detail  P palette  G water  F full  Esc quit
+R inject step=1 code=37 qual=0 class=1 frame=10
+R key step=2 code=37 act=32 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=44
+R frame step=1 creatures=2 polys=63 drawn=29 verts=42 helptext=0 statustext=0 full=0 ticks=68 title=Atlantissaver H=help
+R inject step=2 code=1 qual=0 class=1 frame=16
+R key step=3 code=1 act=2 count=1 shown=1 nsharks=1 live=1 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=2 creatures=1 polys=24 drawn=9 verts=15 helptext=0 statustext=0 full=0 ticks=19 title=Atlantissaver 11.0 fps  1 creature LOD auto palette 1 water 2
+R inject step=3 code=2 qual=0 class=1 frame=22
+R key step=4 code=2 act=2 count=2 shown=2 nsharks=1 live=17 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=3 creatures=2 polys=70 drawn=32 verts=45 helptext=0 statustext=0 full=0 ticks=24 title=Atlantissaver 11.0 fps  2 creatures LOD auto palette 1 water 2
+R inject step=4 code=7 qual=0 class=1 frame=28
+R key step=5 code=7 act=2 count=7 shown=7 nsharks=4 live=127 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=4 creatures=6 polys=174 drawn=87 verts=114 helptext=0 statustext=0 full=0 ticks=44 title=Atlantissaver 11.0 fps  7 creatures LOD auto palette 1 water 2
+R inject step=5 code=4 qual=0 class=1 frame=34
+R key step=6 code=4 act=2 count=4 shown=4 nsharks=2 live=51 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=5 creatures=3 polys=87 drawn=37 verts=57 helptext=0 statustext=0 full=0 ticks=32 title=Atlantissaver 8.4 fps  4 creatures LOD auto palette 1 water 2
+R inject step=6 code=5 qual=0 class=1 frame=40
+R key step=7 code=5 act=2 count=5 shown=5 nsharks=3 live=55 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=6 creatures=4 polys=111 drawn=46 verts=72 helptext=0 statustext=0 full=0 ticks=35 title=Atlantissaver 8.4 fps  5 creatures LOD auto palette 1 water 2
+R inject step=7 code=6 qual=0 class=1 frame=46
+R key step=8 code=6 act=2 count=6 shown=6 nsharks=4 live=63 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=7 creatures=5 polys=135 drawn=66 verts=87 helptext=0 statustext=0 full=0 ticks=44 title=Atlantissaver 8.4 fps  6 creatures LOD auto palette 1 water 2
+R inject step=8 code=12 qual=1 class=1 frame=52
+R key step=9 code=12 act=2 count=7 shown=7 nsharks=4 live=127 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=8 creatures=6 polys=174 drawn=91 verts=114 helptext=0 statustext=0 full=0 ticks=48 title=Atlantissaver 7.3 fps  7 creatures LOD auto palette 1 water 2
+R inject step=9 code=11 qual=0 class=1 frame=58
+R key step=10 code=11 act=2 count=6 shown=6 nsharks=4 live=63 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=9 creatures=5 polys=135 drawn=66 verts=87 helptext=0 statustext=0 full=0 ticks=46 title=Atlantissaver 7.3 fps  6 creatures LOD auto palette 1 water 2
+R inject step=10 code=74 qual=0 class=1 frame=64
+R key step=11 code=74 act=2 count=5 shown=5 nsharks=3 live=55 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=10 creatures=4 polys=111 drawn=50 verts=72 helptext=0 statustext=0 full=0 ticks=38 title=Atlantissaver 6.1 fps  5 creatures LOD auto palette 1 water 2
+R inject step=11 code=94 qual=0 class=1 frame=70
+R key step=12 code=94 act=2 count=6 shown=6 nsharks=4 live=63 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=11 creatures=5 polys=135 drawn=66 verts=87 helptext=0 statustext=0 full=0 ticks=44 title=Atlantissaver 6.1 fps  6 creatures LOD auto palette 1 water 2
+R inject step=12 code=31 qual=0 class=1 frame=76
+R key step=13 code=31 act=2 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=12 creatures=2 polys=63 drawn=32 verts=42 helptext=0 statustext=0 full=0 ticks=31 title=Atlantissaver 6.1 fps  3 creatures LOD auto palette 1 water 2
+R inject step=13 code=40 qual=0 class=1 frame=82
+R key step=14 code=40 act=4 count=3 shown=3 nsharks=1 live=49 lod=0 cfglod=0 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=31
+R frame step=13 creatures=2 polys=258 drawn=92 verts=189 helptext=0 statustext=0 full=0 ticks=68 title=Atlantissaver 8.1 fps  3 creatures LOD 0 palette 1 water 2
+R inject step=14 code=40 qual=0 class=1 frame=88
+R key step=15 code=40 act=4 count=3 shown=3 nsharks=1 live=49 lod=1 cfglod=1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=68
+R frame step=14 creatures=2 polys=130 drawn=57 verts=77 helptext=0 statustext=0 full=0 ticks=100 title=Atlantissaver 8.1 fps  3 creatures LOD 1 palette 1 water 2
+R inject step=15 code=40 qual=0 class=1 frame=94
+R key step=16 code=40 act=4 count=3 shown=3 nsharks=1 live=49 lod=2 cfglod=2 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=100
+R frame step=15 creatures=2 polys=63 drawn=28 verts=42 helptext=0 statustext=0 full=0 ticks=127 title=Atlantissaver 8.1 fps  3 creatures LOD 2 palette 1 water 2
+R inject step=16 code=40 qual=0 class=1 frame=100
+R key step=17 code=40 act=4 count=3 shown=3 nsharks=1 live=49 lod=3 cfglod=3 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=127
+R frame step=16 creatures=2 polys=26 drawn=8 verts=25 helptext=0 statustext=0 full=0 ticks=147 title=Atlantissaver 10.2 fps  3 creatures LOD 3 palette 1 water 2
+R inject step=17 code=40 qual=0 class=1 frame=106
+R key step=18 code=40 act=4 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=147
+R frame step=17 creatures=2 polys=63 drawn=30 verts=42 helptext=0 statustext=0 full=0 ticks=169 title=Atlantissaver 10.2 fps  3 creatures LOD auto palette 1 water 2
+R inject step=18 code=25 qual=0 class=1 frame=112
+R key step=19 code=25 act=8 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=2 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=00000BCD hw1=00000000 hw8=00000000 ticks=169
+R frame step=18 creatures=2 polys=63 drawn=24 verts=42 helptext=0 statustext=0 full=0 ticks=192 title=Atlantissaver 10.2 fps  3 creatures LOD auto palette 2 water 2
+R inject step=19 code=25 qual=0 class=1 frame=118
+R key step=20 code=25 act=8 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=0 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000234 pen8=000007AC hw1=00000000 hw8=00000000 ticks=192
+R frame step=19 creatures=2 polys=63 drawn=25 verts=42 helptext=0 statustext=0 full=0 ticks=209 title=Atlantissaver 0.4 fps  3 creatures LOD auto palette 0 water 2
+R inject step=20 code=25 qual=0 class=1 frame=124
+R key step=21 code=25 act=8 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=209
+R frame step=20 creatures=2 polys=63 drawn=23 verts=42 helptext=0 statustext=0 full=0 ticks=229 title=Atlantissaver 0.4 fps  3 creatures LOD auto palette 1 water 2
+R inject step=21 code=36 qual=0 class=1 frame=130
+R key step=22 code=36 act=16 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=3 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=229
+R frame step=21 creatures=2 polys=63 drawn=25 verts=42 helptext=0 statustext=0 full=0 ticks=248 title=Atlantissaver 0.4 fps  3 creatures LOD auto palette 1 water 3
+R inject step=22 code=36 qual=0 class=1 frame=136
+R key step=23 code=36 act=16 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=248
+R frame step=22 creatures=2 polys=63 drawn=23 verts=42 helptext=0 statustext=0 full=0 ticks=267 title=Atlantissaver 0.4 fps  3 creatures LOD auto palette 1 water 2
+R inject step=23 code=64 qual=0 class=1 frame=142
+R key step=24 code=64 act=64 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=1 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=267
+R frame step=23 creatures=2 polys=63 drawn=23 verts=42 helptext=0 statustext=0 full=0 ticks=267 title=Atlantissaver 0.4 fps  3 creatures LOD auto palette 1 water 2
+R inject step=24 code=64 qual=0 class=1 frame=148
+R key step=25 code=64 act=64 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=267
+R frame step=24 creatures=2 polys=63 drawn=30 verts=42 helptext=0 statustext=0 full=0 ticks=287 title=Atlantissaver 15.5 fps  3 creatures LOD auto palette 1 water 2
+R inject step=25 code=58 qual=1 class=1 frame=154
+R key step=26 code=58 act=32 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=1 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=287
+R frame step=25 creatures=2 polys=63 drawn=28 verts=42 helptext=0 statustext=0 full=0 ticks=310 title=Atlantissaver 15.5 fps  1-7 +- creatures  L detail  P palette  G water  F full  Esc quit
+R inject step=26 code=95 qual=0 class=1 frame=160
+R key step=27 code=95 act=32 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=310
+R frame step=26 creatures=2 polys=63 drawn=28 verts=42 helptext=0 statustext=0 full=0 ticks=327 title=Atlantissaver 0.3 fps  H=help
+R inject step=27 code=5 qual=0 class=1 frame=166
+R key step=28 code=5 act=2 count=5 shown=5 nsharks=3 live=55 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=0 help=0 paused=0 full=0 cop=0 pen1=00000356 pen8=000007AC hw1=00000000 hw8=00000000 ticks=0
+R frame step=27 creatures=4 polys=111 drawn=46 verts=72 helptext=0 statustext=0 full=0 ticks=35 title=Atlantissaver 0.3 fps  5 creatures LOD auto palette 1 water 2
+R inject step=28 code=35 qual=0 class=1 frame=172
+R key step=29 code=35 act=128 count=5 shown=5 nsharks=3 live=55 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=35
+R frame step=28 creatures=4 polys=111 drawn=47 verts=72 helptext=0 statustext=570 full=1 ticks=59 title=-
+R inject step=29 code=1 qual=0 class=1 frame=178
+R key step=30 code=1 act=2 count=1 shown=1 nsharks=1 live=1 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=0
+R frame step=29 creatures=1 polys=24 drawn=7 verts=15 helptext=0 statustext=568 full=1 ticks=12 title=-
+R inject step=30 code=7 qual=0 class=1 frame=184
+R key step=31 code=7 act=2 count=7 shown=7 nsharks=4 live=127 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=0
+R frame step=30 creatures=6 polys=174 drawn=86 verts=114 helptext=0 statustext=570 full=1 ticks=40 title=-
+R inject step=31 code=3 qual=0 class=1 frame=190
+R key step=32 code=3 act=2 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=0
+R frame step=31 creatures=3 polys=109 drawn=54 verts=72 helptext=0 statustext=568 full=1 ticks=25 title=-
+R inject step=32 code=40 qual=0 class=1 frame=196
+R key step=33 code=40 act=4 count=3 shown=3 nsharks=1 live=49 lod=0 cfglod=0 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=25
+R frame step=32 creatures=2 polys=258 drawn=100 verts=189 helptext=0 statustext=578 full=1 ticks=66 title=-
+R inject step=33 code=40 qual=0 class=1 frame=202
+R key step=34 code=40 act=4 count=3 shown=3 nsharks=1 live=49 lod=1 cfglod=1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=66
+R frame step=33 creatures=2 polys=130 drawn=60 verts=77 helptext=0 statustext=560 full=1 ticks=99 title=-
+R inject step=34 code=40 qual=0 class=1 frame=208
+R key step=35 code=40 act=4 count=3 shown=3 nsharks=1 live=49 lod=2 cfglod=2 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=99
+R frame step=34 creatures=2 polys=63 drawn=29 verts=42 helptext=0 statustext=569 full=1 ticks=115 title=-
+R inject step=35 code=40 qual=0 class=1 frame=214
+R key step=36 code=40 act=4 count=3 shown=3 nsharks=1 live=49 lod=3 cfglod=3 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=115
+R frame step=35 creatures=2 polys=26 drawn=13 verts=25 helptext=0 statustext=569 full=1 ticks=135 title=-
+R inject step=36 code=40 qual=0 class=1 frame=220
+R key step=37 code=40 act=4 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=135
+R frame step=36 creatures=2 polys=63 drawn=31 verts=42 helptext=0 statustext=568 full=1 ticks=155 title=-
+R inject step=37 code=25 qual=0 class=1 frame=226
+R key step=38 code=25 act=8 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=2 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=00000BCD hw1=00000356 hw8=00000BCD ticks=155
+R frame step=37 creatures=2 polys=63 drawn=31 verts=42 helptext=0 statustext=577 full=1 ticks=178 title=-
+R inject step=38 code=25 qual=0 class=1 frame=232
+R key step=39 code=25 act=8 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=0 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000234 pen8=000007AC hw1=00000234 hw8=000007AC ticks=178
+R frame step=38 creatures=2 polys=63 drawn=29 verts=42 helptext=0 statustext=586 full=1 ticks=196 title=-
+R inject step=39 code=25 qual=0 class=1 frame=238
+R key step=40 code=25 act=8 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=196
+R frame step=39 creatures=2 polys=63 drawn=28 verts=42 helptext=0 statustext=568 full=1 ticks=212 title=-
+R inject step=40 code=36 qual=0 class=1 frame=244
+R key step=41 code=36 act=16 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=3 scroll=0 swap=1 help=0 paused=0 full=1 cop=19 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=212
+R frame step=40 creatures=2 polys=63 drawn=24 verts=42 helptext=0 statustext=568 full=1 ticks=227 title=-
+R inject step=41 code=36 qual=0 class=1 frame=250
+R key step=42 code=36 act=16 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=227
+R frame step=41 creatures=2 polys=63 drawn=24 verts=42 helptext=0 statustext=568 full=1 ticks=242 title=-
+R inject step=42 code=64 qual=0 class=1 frame=256
+R key step=43 code=64 act=64 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=1 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=242
+R frame step=42 creatures=2 polys=63 drawn=24 verts=42 helptext=0 statustext=0 full=1 ticks=242 title=-
+R inject step=43 code=64 qual=0 class=1 frame=262
+R key step=44 code=64 act=64 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=242
+R frame step=43 creatures=2 polys=63 drawn=24 verts=42 helptext=0 statustext=0 full=1 ticks=262 title=-
+R inject step=44 code=37 qual=0 class=1 frame=268
+R key step=45 code=37 act=32 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=1 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=262
+R frame step=44 creatures=2 polys=63 drawn=30 verts=42 helptext=2973 statustext=0 full=1 ticks=294 title=-
+R inject step=45 code=37 qual=0 class=1 frame=274
+R key step=46 code=37 act=32 count=3 shown=3 nsharks=1 live=49 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=294
+R frame step=45 creatures=2 polys=63 drawn=32 verts=42 helptext=0 statustext=0 full=1 ticks=310 title=-
+R inject step=46 code=69 qual=0 class=1 frame=280
+R keysrun run=0 ok=1 quit=1 steps=47 of 47 any=0 chip=0
+R inject step=0 code=2 qual=0 class=1 frame=4
+R key step=1 code=2 act=2 count=2 shown=2 nsharks=1 live=17 lod=-1 cfglod=-1 pal=1 water=2 scroll=0 swap=1 help=0 paused=0 full=1 cop=195 pen1=00000356 pen8=000007AC hw1=00000356 hw8=000007AC ticks=0
+R frame step=0 creatures=2 polys=70 drawn=34 verts=45 helptext=0 statustext=568 full=1 ticks=23 title=-
+R inject step=1 code=104 qual=0 class=2 frame=10
+R frame step=1 creatures=1 polys=24 drawn=10 verts=15 helptext=0 statustext=568 full=1 ticks=41 title=-
+R keysrun run=1 ok=1 quit=1 steps=2 of 2 any=0 chip=0

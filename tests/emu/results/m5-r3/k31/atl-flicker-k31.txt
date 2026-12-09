@@ -1,0 +1,47 @@
+double-buffered, MakeScreen + RethinkDisplay: 150 frames in 1520 ticks = 4.9 fps (blitter filler on), screen top at raster line 44
+  swap call (start -> done) takes 9/89/300 raster lines min/avg/max, starts at lines 251..266
+  vertical blanks per swap 6.10; RethinkDisplay spanned a vertical blank (no extra WaitTOF): 150/150 -> FLICKER clean (new copper list takes effect at a frame start)
+double-buffered, ScrollVPort + WaitTOF: 150 frames in 901 ticks = 8.3 fps (blitter filler on), screen top at raster line 44
+  swap call (start -> done) takes 76/76/80 raster lines min/avg/max, starts at lines 91..52
+  vertical blanks per swap 1.99; ScrollVPort calls that ran into the next frame: 0/150 -> FLICKER clean
+live scene 3 (sim in real time, swap by ScrollVPort): 150 frames in 597 ticks = 12.6 fps; 593 sim ticks run of 593 due (100 percent of real time); 30 polygons drawn per frame; swap call 76..80 lines; ScrollVPort calls into the next frame 0/150
+R live scene=3 water=2 scroll=1 overlap=1 ticks=597 frames=150 sim=593 due=593 drawn=30 straddle=0
+live scene 5 (sim in real time, swap by ScrollVPort): 150 frames in 1111 ticks = 6.8 fps; 1075 sim ticks run of 1104 due (97 percent of real time); 42 polygons drawn per frame; swap call 76..80 lines; ScrollVPort calls into the next frame 0/150
+R live scene=5 water=2 scroll=1 overlap=1 ticks=1111 frames=150 sim=1075 due=1104 drawn=42 straddle=0
+live scene 7 (sim in real time, swap by ScrollVPort): 150 frames in 1720 ticks = 4.4 fps; 1192 sim ticks run of 1709 due (69 percent of real time); 72 polygons drawn per frame; swap call 76..80 lines; ScrollVPort calls into the next frame 0/150
+R live scene=7 water=2 scroll=1 overlap=1 ticks=1720 frames=150 sim=1192 due=1709 drawn=72 straddle=0
+live scene 3, as M3 (sim in real time, swap by ScrollVPort): 150 frames in 595 ticks = 12.6 fps; 590 sim ticks run of 590 due (100 percent of real time); 30 polygons drawn per frame; swap call 76..80 lines; ScrollVPort calls into the next frame 0/150
+R live scene=3 water=0 scroll=1 overlap=1 ticks=595 frames=150 sim=590 due=590 drawn=30 straddle=0
+live scene 3, SCROLL (full gradient) (sim in real time, swap by ScrollVPort): 150 frames in 600 ticks = 12.5 fps; 595 sim ticks run of 595 due (100 percent of real time); 30 polygons drawn per frame; swap call 76..81 lines; ScrollVPort calls into the next frame 0/150
+R live scene=3 water=2 scroll=1 overlap=1 ticks=600 frames=150 sim=595 due=595 drawn=30 straddle=0
+live scene 3, M4 swap order (sim not inside the swap) (sim in real time, swap by ScrollVPort): 150 frames in 682 ticks = 11.0 fps; 677 sim ticks run of 677 due (100 percent of real time); 30 polygons drawn per frame; swap call 76..80 lines; ScrollVPort calls into the next frame 0/150
+R live scene=3 water=2 scroll=1 overlap=0 ticks=682 frames=150 sim=677 due=677 drawn=30 straddle=0
+water style 2, 160 copper pairs allowed: screen open takes 107768 bytes (101936 chip); MakeScreen + RethinkDisplay 1876 raster lines each (601 ticks for 100)
+R rethink style=2 limit=160 lines=1876 ticks=601 calls=100 bytes=107768 chip=101936
+water style 2, 75 copper pairs allowed: screen open takes 107328 bytes (101760 chip); MakeScreen + RethinkDisplay 1563 raster lines each (501 ticks for 100)
+R rethink style=2 limit=75 lines=1563 ticks=501 calls=100 bytes=107328 chip=101760
+water style 2, 50 copper pairs allowed: screen open takes 106832 bytes (101560 chip); MakeScreen + RethinkDisplay 1250 raster lines each (401 ticks for 100)
+R rethink style=2 limit=50 lines=1250 ticks=401 calls=100 bytes=106832 chip=101560
+water style 2, 35 copper pairs allowed: screen open takes 106528 bytes (101440 chip); MakeScreen + RethinkDisplay 1250 raster lines each (400 ticks for 100)
+R rethink style=2 limit=35 lines=1250 ticks=400 calls=100 bytes=106528 chip=101440
+water style 2, 25 copper pairs allowed: screen open takes 106328 bytes (101360 chip); MakeScreen + RethinkDisplay 939 raster lines each (302 ticks for 100)
+R rethink style=2 limit=25 lines=939 ticks=302 calls=100 bytes=106328 chip=101360
+water style 2, 10 copper pairs allowed: screen open takes 106032 bytes (101240 chip); MakeScreen + RethinkDisplay 937 raster lines each (300 ticks for 100)
+R rethink style=2 limit=10 lines=937 ticks=300 calls=100 bytes=106032 chip=101240
+water M3 bands, 160 copper pairs allowed: screen open takes 106008 bytes (101232 chip); MakeScreen + RethinkDisplay 937 raster lines each (301 ticks for 100)
+R rethink style=0 limit=160 lines=937 ticks=301 calls=100 bytes=106008 chip=101232
+water flat, 0 copper pairs allowed: screen open takes 105744 bytes (101160 chip); MakeScreen + RethinkDisplay 753 raster lines each (241 ticks for 100)
+R rethink style=2 limit=0 lines=753 ticks=241 calls=100 bytes=105744 chip=101160
+open + 5 frames + close x3 (default swap): memory 0 bytes, chip 0 bytes not returned
+R memtrip scroll=0 any=0 chip=0
+open + 5 frames + close x3 (SCROLL): memory 0 bytes, chip 0 bytes not returned
+R memtrip scroll=1 any=0 chip=0
+open + 5 frames + every hotkey + close x3 (default swap): memory 0 bytes, chip 0 bytes not returned
+R memtrip-keys keys=21 warmup=6944 any=0 chip=0 count=3 lod=-1 pal=1 water=2
+R helpcli prints=3 any=0
+ScrollVPort probe 0: copper BPL1PT 00011618, buffer 0 00009918, buffer 1 00011618
+ScrollVPort probe 1: copper BPL1PT 00009918, buffer 0 00009918, buffer 1 00011618
+ScrollVPort probe 2: copper BPL1PT 00011618, buffer 0 00009918, buffer 1 00011618
+ScrollVPort probe 3: copper BPL1PT 00009918, buffer 0 00009918, buffer 1 00011618
+ScrollVPort: 4 of 4 swaps reached the copper list, 105 raster lines per call
+R scrollprobe ok=4 lines=105

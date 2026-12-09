@@ -1,6 +1,6 @@
 # Atlantissaver: SPEC
 
-Status: **v0.6, 9.12.2026: milestones M0 to M3 are built and measured (68000 kernels, live D1 at real time); M4 so far: the per-line water gradient (section 5.5); M5: runtime hotkeys (section 3), the A1200 measured, live D1 11.3 fps on KS1.3 (section 9). Adaptive LOD is not built.** Written 8.12.2026. This is the contract. If an
+Status: **v1.0, 9.12.2026: released as 1.0. M0 to M3 built and measured (68000 kernels, live D1 at real time); M4: the per-line water gradient (section 5.5); M5: runtime hotkeys (section 3), the A1200 measured, live D1 11.3 fps on KS1.3 (section 9); M6 (this version): icons and Workbench tool types, release archive, readme, screenshots (section 10). Adaptive LOD is not built: it is a 1.1 idea (section 11).** Written 8.12.2026. This is the contract. If an
 approach has to diverge, stop and ask Paul first and change this file in the same commit (add a
 line to the version history). Every number is **measured** (tool, date), **derived** (from a named
 source) or **target** (to be measured). Section 9 now holds the M0 measurements (WinUAE cycle-exact A500 KS1.3 and KS3.1; raw results in
@@ -73,6 +73,15 @@ The original is the "atlantis" hack in xscreensaver (`hacks/glx/atlantis.c`, `sh
   `FLICKER` (full screen) logs raster lines per swap; `NOBLIT` forces the CPU filler; `KEYS` (measurement build)
   presses every hotkey through input.device and logs what each did.
 - The scene runs forever. Same random seed option for tests: `SEED n`.
+- **Workbench start (M6, `src/wbargs.c`, host test `tests/test_wbargs.c`):** started from an icon there is no command
+  line, so the tool types of the icon stand in for it, read with icon.library (V33): `FULL`, `NOBLIT`, `SCROLL`
+  (flags; `FULL=NO`, `SCROLL=0`, `NOBLIT=OFF` switch one off), `SCENE=n`, `LOD=n`, `WATER=n`, `SEED=n` (a number is
+  required). A name in brackets, `(SCENE=3)`, is switched off (the Workbench convention); anything else, and the test
+  commands `REPORT` / `BENCH` / `KEYS`, is ignored, so a note in a tool type cannot start a test or print the
+  usage text. The shipped icon has `FULL` on and `(SCENE=3)`, `(LOD=2)`, `(WATER=2)`, `(SCROLL)` as off examples
+  (`tools/icon-args.sh`): a double-click on a screensaver opens the full-screen display, and a click, `Esc` or `Q`
+  closes it. The stack of the icon is 8192 bytes. The options are parsed by hand (no `ReadArgs`), so on the CLI they
+  are `SCENE 5`, not `SCENE=5`.
 - **Stretch (not 1.0):** start after N minutes idle using our own input handler (priority 51+,
   `IND_ADDHANDLER`, signal a task from the handler; **no commodities.library** on 1.3). Rubik has
   no idle trigger either, so parity first.
@@ -309,7 +318,9 @@ screen buffers (64,000 bytes derived) plus the small tables; fast RAM unused (a 
 | `atlantissaver BENCH` | ticks per 20 frames per scene and LOD, recorded in DEVELOPMENT.md |
 | `atlantissaver FLICKER` | swap never runs into the next frame's top (full screen) |
 | memory | `AvailMem` unchanged after open/close twice; chip RAM matches the derived 64,000-byte budget |
-| screenshots | `atlantissaver-ks13.png`, `-ks31.png`: look at them, do not assume |
+| screenshots | `docs/media/Screenshot.png` (KS3.1), `Screenshot-ks13.png`, `Screenshot-a1200.png`: look at them, do not assume (M6) |
+| Workbench start (M6, local only) | `tools/wbdemo.sh ks13` and `ks31`: a double-click on the icon through input.device on a scratch copy of the user's own Workbench disk starts the saver full screen (tool type `FULL`), a click quits it, `memlog` shows the free memory before and after |
+| release (M6) | `tests/check-release.sh`: readme header, widths, LF, version against `src/version.h` and the `$VER` of the binary, archive listing, no ROM or disk image or Workbench file, e-mail and name audit of the files and the history |
 
 ## 8. Prove It
 
@@ -495,6 +506,7 @@ hand out below a V39 `VideoControl` tag set; a candidate for after 1.0.
 | M2 | Renderer: transform, deform, sort, fill, window mode (built 9.12.2026, shell and full screen included) | host render test, REPORT diff on both KS |
 | M3 | Full screen, double buffering, palette, gradient, FLICKER, blitter path | FLICKER clean, BENCH recorded |
 | M4 | Simulation and scene polish, adaptive LOD, icons, README, `.readme`, release.sh | all gates, screenshots, Aminet checks |
+| M6 | Release 1.0 (branch `m6-release`): shark, drawer and readme icons, Workbench tool types, version 1.0 in `src/version.h` with a `$VER` that survives `--gc-sections`, `release.sh` and `tests/check-release.sh`, README, Aminet readme, screenshots; adaptive LOD is moved to 1.1 | `check-release.sh`, host and emulator suites, the Workbench double-click on KS1.3 and KS3.1 |
 
 **M0 status (8.12.2026): done.** Branches `m0-meshes` (mesh extraction, LOD decimation, float
 reference model with a documented LCG, tests) and `m0-cost` (cost spike, triangle fuzz, `UCopList`
@@ -504,6 +516,13 @@ original for a look reference (not installed in WSL; not done).
 **Work split:** hardware-critical work (fill, blitter, swap timing, any assembly) is kept apart
 from everyday work (the C model, simulation, tools, docs) and from mechanical chores (gates,
 goldens, packaging); at most 2 emulator jobs at once (shared emulator lock).
+
+**M6 status (9.12.2026): done, see the version history.** Release layout (`release.sh`): `atlantissaver.lha` holding
+`Atlantissaver.info` (drawer), `Atlantissaver/Atlantissaver` (the release executable, 78,640 bytes, not the measurement
+build), its `.info` (tool icon with the tool types above), `Atlantissaver.readme` and its `.info` (default tool
+`SYS:Utilities/More`) and `Screenshot.png`; beside it `atlantissaver.readme`. `release.sh` refuses to run while the readme
+has a `@@` marker or the `DRAFT` line, or while `docs/media/Screenshot.png` is missing. No ADF goes in the archive.
+Uploading to Aminet needs Paul's direct approval; the `Uploader:` line stays the placeholder in the repository.
 
 **Aminet:** `util/blank/atlantissaver.lha` (the existing Rubik is `util/blank/rubiksaver.lha`);
 `Short:` `Swimming sharks and whales screensaver` (38 characters). Name checked 8.12.2026: no
@@ -526,6 +545,24 @@ real-hardware proof; (7) Paul's confirmations of the D1 scene and the palette (s
 (default) or the smooth gradient with `SCROLL` at 8.3 fps (section 5.5; M5: 11.3 against 9.8 fps); (9) adaptive LOD (section 5.2)
 is not built: the A1200 has room for L1 (render only 9.3 fps with the CPU filler, more with the blitter); (10) AGA
 24-bit water (section 9, M5 A1200 findings), after 1.0; (11) the 68020 blitter rule is measured on a stock A1200 only.
+
+## 11. After 1.0: ideas for 1.1 (none of this is built; each needs a measurement and a red test first)
+
+- **Automatic detail selection** (section 5.2's ladder: the automatic mode of the `L` key picks L2, or L3 for far creatures, from the distance alone and does not look at the machine). Pick the
+  mesh level per creature from its distance and from the measured frame time, so an A1200 would show L1 on near
+  creatures without a key press (render only 13.5 fps at L1 against 21.5 at L2 on the A1200, section 9) and an A500
+  stays at L2/L3. The 70 percent frame rule needs a controller that cannot oscillate (hysteresis, a step at most once
+  a second); the model test must stay bit-exact because the level never enters the simulation.
+- **AGA 24-bit water** (section 9, A1200 findings): 8 bits per gun per line through `BPLCON3` LOCT and two `COLOR00`
+  moves per line removes the dither texture of style 2. Needs the screen's own `BPLCON3` value, which the OS hands
+  out only through V39 `VideoControl`; a separate code path, so section 1's "no AGA-only features" becomes a choice
+  made at run time, with the same picture on OCS and ECS.
+- A time-out start by our own input handler (section 3, stretch), the same for Rubiksaver, so that the two are real
+  screensavers and not only things to run.
+- Look-and-feel fixes found while measuring: the slivers at every LOD of the CPU filler (section 10, open item 3), the
+  overlap artefacts of the painter's sort (open item 4), the 68030/040 blitter rule (open item 11).
+- Real-hardware proof: the colour bands on a real 1.3 display, `ScrollVPort` timing on a real A1200 and blitter timing
+  on a real A500. Someone with the machines has to run `tests/emu/` disk and send the files back.
 
 ## Appendix: corrections to the first draft
 
@@ -550,4 +587,5 @@ is not built: the A1200 has room for L1 (render only 9.3 fps with the CPU filler
 | 0.3 | 9.12.2026 | M1/M2 built and measured: L3 mesh level and exact counts, palette ladder from 0.3, window and full-screen shell, `REPORT` equal on both Kickstarts, `BENCH` and `FLICKER` numbers, finding that the 1/50 s tick simulation (29 ms per tick in C) cannot run in real time on a stock A500, section 5.6 and 9 updated |
 | 0.5 | 9.12.2026 | M4 water: per-line copper gradient dithered along a hue-keeping DAC path (style 2) on V39+; on KS1.3 the swap (`MakeScreen` + `RethinkDisplay`) merges the copper list every frame, so below V39 the same path as 9 centred bands (style 3, M3's cost); option `SCROLL` (ScrollVPort below V39, full gradient, 8.3 fps); measurement code behind `ATL_MEASURE` |
 | 0.6 | 9.12.2026 | M5: runtime hotkeys (1..7 and +/- creatures, L, P, G, H), scenes of 1..7 creatures, help and status text; A1200 preset and measurements, the blitter filler on 68020+; bit-exact speed-ups and the sim inside the swap: live D1 11.3 fps KS1.3, 12.6 KS3.1, 21.9 A1200; AGA 24-bit water recorded as a spec item |
+| 1.0 | 9.12.2026 | M6 release: icons and Workbench tool types (section 3), `src/version.h` and the `$VER` string read from code, `release.sh` / `tests/check-release.sh` (section 7, 10), screenshots, README and Aminet readme; the 1.1 ideas of section 11 (automatic detail selection, AGA 24-bit water) |
 | 0.4 | 8.12.2026 | M3 integration: 68000 kernels behind the kernel boundary (`NOKERNEL` keeps the C path), scenes 3 / 5 / 7 (D1 = `-num_sharks 1`, baby not ticked), exact libgcc-free tick (4.0 ms D1), catch-up 8, gradient right way up, palette ladder from 0.5 (proposal), live D1 8.6 fps KS1.3 / 8.9 KS3.1 at 100 percent real time |

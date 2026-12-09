@@ -25,28 +25,33 @@ void render_default_cfg(RenderCfg *c, int xshift)
 /* ---- rotations in 2.14 ------------------------------------------------------------------------- */
 typedef short Mat[3][3];
 
-static void rot(Mat r, int axis, LONG ang)
+/* M5: r = r x (rotation about axis by ang), the same bits as M4's mmul(r, r, rot(axis, ang)) with 6 products instead
+   of 27. The rotation's column `axis` is (16384 on the axis, 0, 0), so that column of the product is
+   (a * 16384 + 8192) >> 14 = a exactly; each of the two other columns has one zero term, which adds nothing.
+   M4 also built every rotation with (axis + 1) % 3, two __modsi3 calls. */
+static const UBYTE axis_next[3][2] = {{1, 2}, {2, 0}, {0, 1}};
+
+static void rot_mul(Mat r, int axis, LONG ang)
+{
+    short c = cos_a(ang), s = sin_a(ang), ns = (short)-s;
+    int a = axis_next[axis][0], b = axis_next[axis][1], i;
+    for (i = 0; i < 3; i++) {
+        short ra = r[i][a], rb = r[i][b];
+        r[i][a] = (short)(((LONG)ra * c + (LONG)rb * s + 8192) >> 14);
+        r[i][b] = (short)(((LONG)ra * ns + (LONG)rb * c + 8192) >> 14);
+    }
+}
+
+static void rot(Mat r, int axis, LONG ang)               /* the rotation itself (M4's, without the modulo) */
 {
     short c = cos_a(ang), s = sin_a(ang);
-    int a = (axis + 1) % 3, b = (axis + 2) % 3, i, j;
+    int a = axis_next[axis][0], b = axis_next[axis][1], i, j;
     for (i = 0; i < 3; i++)
         for (j = 0; j < 3; j++)
             r[i][j] = 0;
     r[axis][axis] = 16384;
     r[a][a] = c; r[a][b] = (short)-s;
     r[b][a] = s; r[b][b] = c;
-}
-
-static void mmul(Mat o, const Mat a, const Mat b)
-{
-    Mat t;
-    int i, j;
-    for (i = 0; i < 3; i++)
-        for (j = 0; j < 3; j++)
-            t[i][j] = (short)(((LONG)a[i][0] * b[0][j] + (LONG)a[i][1] * b[1][j] + (LONG)a[i][2] * b[2][j] + 8192) >> 14);
-    for (i = 0; i < 3; i++)
-        for (j = 0; j < 3; j++)
-            o[i][j] = t[i][j];
 }
 
 static int visible(const Fish *f, const MeshLod *l0)
@@ -66,7 +71,7 @@ void render_project(const Fish *f, const RenderCfg *c, Proj *p)
     const MeshLod *l0 = &mesh_lods[f->kind][0], *lod;
     LONG x = f->x >> 8;
     short goff[MESH_MAXG];
-    Mat a, b, r;
+    Mat r;
     int i;
 
     p->visible = 0;
@@ -84,12 +89,10 @@ void render_project(const Fish *f, const RenderCfg *c, Proj *p)
     k_deform(lod, goff, p->pts);
 
     rot(r, 1, -f->psi);
-    rot(a, 0, f->theta);  mmul(r, r, a);
-    rot(a, 2, -f->phi);   mmul(r, r, a);
-    if (f->kind != K_SHARK) {
-        rot(b, 0, deform_pitch(f));
-        mmul(r, r, b);
-    }
+    rot_mul(r, 0, f->theta);
+    rot_mul(r, 2, -f->phi);
+    if (f->kind != K_SHARK)
+        rot_mul(r, 0, deform_pitch(f));
     for (i = 0; i < 3; i++) {
         p->xc.m[0][i] = r[0][i];
         p->xc.m[1][i] = r[1][i];

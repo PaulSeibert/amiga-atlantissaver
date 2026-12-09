@@ -521,7 +521,9 @@ static int do_bench(void)
     static const struct { const char *nm; int lod; int blit; } cases[] = {
         {"L2 blitter", 2, 1}, {"L2 CPU fill", 2, 0}, {"L1 blitter", 1, 1}, {"L0 blitter", 0, 1},
         {"L3 blitter", 3, 1}, {"auto blitter", -1, 1}, {"L2 blitter, C kernels (NOKERNEL)", 2, 1},
+        {"L2 blitter forced on the 68020 (k_blit020)", 2, 1},
     };
+    int ncases = (SysBase->AttnFlags & AFF_68020) ? 8 : 7;     /* the last one only where the blitter is off by default */
     RenderStats st;
     int c, i, sub, asm_arg = k_asm;
     long t, tsim;
@@ -561,8 +563,9 @@ static int do_bench(void)
         for (i = 0; i < 400; i++) acc += sin30(i * 1000003L) + cos30(i * 999983L);
         pr("sin30+cos30 %q us per call pair (checksum %ld)\n", tdiff(t0) * 500L, acc);
     }
-    for (c = 0; c < 7; c++) {
+    for (c = 0; c < ncases; c++) {
         if (c == 6) k_asm = 0;                                        /* the L2 blitter case again, C kernels */
+        if (c == 7) { k_asm = asm_arg; k_blit020 = 1; }
         render_default_cfg(&cfg, 0);
         cfg.lod = (short)cases[c].lod;
         pose_init(&sim);
@@ -587,16 +590,18 @@ static int do_bench(void)
         }
         k_fill_close();
     }
-    k_asm = asm_arg;
+    k_asm = asm_arg; k_blit020 = 0;
     pr("kernel counters: blitter polygons %ld, CPU polygons %ld\n", k_fills_blit, k_fills_cpu);
-    for (sub = 0; sub < 9; sub++) {   /* the real loop: seeded simulation in 1/50 s ticks (catch-up capped at CATCHUP) + draw, as run() */
-        static const int sc[9] = {3, 3, 3, 5, 5, 7, 7, 3, 3};
+    for (sub = 0; sub < ((SysBase->AttnFlags & AFF_68020) ? 10 : 9); sub++) {   /* the real loop: seeded simulation in 1/50 s ticks
+                                                   (catch-up capped at CATCHUP) + draw, as run(); 9: D1 with the blitter on a 68020 */
+        static const int sc[10] = {3, 3, 3, 5, 5, 7, 7, 3, 3, 3};
         static Sim posesim;
         int fr, simticks = 0, wanted = 0, sn = sc[sub], nfr = (sub < 3 || sub >= 7) ? 250 : 60, posed = sub >= 7;
         long drawn = 0, wmax = 0;
         ULONG last, t1, w0;
         if (sub == 1 || sub == 4 || sub == 6 || sub == 8) k_asm = 0;  /* the same scene with the C kernels */
         else k_asm = asm_arg;
+        k_blit020 = sub == 9;
         render_default_cfg(&cfg, 0);
         scene_show(&cfg, sn);
         scene_sim(&sim, sn, sub == 2 ? 2 : 1);
@@ -628,11 +633,12 @@ static int do_bench(void)
            (long)sn, posed ? " posed (all three in view)" : "", (long)(sub == 2 ? 2 : 1), k_asm ? "68000" : "C", (long)nfr,
            (long)(t1 - t0), fps10((long)(t1 - t0), nfr), fps10(wmax, 50), (long)simticks,
            (long)wanted, wanted ? (long)simticks * 100 / wanted : 0L, drawn / nfr);
+        if (sub == 9) pr("   (the loop above: the blitter filler forced on the 68020, k_blit020; filler %s)\n", fill_blit ? "blitter" : "CPU");
         pr("R realloop scene=%ld posed=%ld asm=%ld ticks=%ld frames=%ld slow50=%ld sim=%ld due=%ld drawn=%ld\n", (long)sn, (long)posed,
            (long)k_asm, (long)(t1 - t0), (long)nfr, wmax, (long)simticks, (long)wanted, drawn / nfr);
         k_fill_close();
     }
-    k_asm = asm_arg;
+    k_asm = asm_arg; k_blit020 = 0;
     out_close();
     FreeMem(mem, 4 * PLSZ);
     return 0;

@@ -26,6 +26,7 @@ extern struct ExecBase *SysBase;
 #endif
 
 int k_skip_fill;
+int k_blit020;                         /* 1: the blitter filler on a 68020+ too (BENCH on the A1200) */
 int k_asm = 1;
 void (*k_trace)(const short *x, const short *y, int pen);   /* debugging: sees every quad */
 long k_fills_blit, k_fills_cpu;
@@ -259,7 +260,7 @@ int k_fill_open(UBYTE **planes, long bpr, int w, int h, int depth, int use_blitt
     for (p = 0; p < 4; p++)
         cur_planes[p] = p < depth ? planes[p] : NULL;
     fill_asm_ok = h <= FR_MAXH && fill_setup(planes, fr_recip, bpr, w, h, depth);
-    if (!use_blitter || !fill_asm_ok || depth != 4 || (SysBase->AttnFlags & AFF_68020))
+    if (!use_blitter || !fill_asm_ok || depth != 4 || ((SysBase->AttnFlags & AFF_68020) && !k_blit020))
         return 0;
     bl_nrows = (long)h + 1;
     if ((bpr & 1) || bl_nrows * bpr > 65535L)           /* word aligned, 16-bit row offsets */

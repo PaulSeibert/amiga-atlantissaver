@@ -25,8 +25,9 @@ docker run --rm -e M="$M" -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
   for k in k_xform k_deform k_cull; do vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/$k.o src/$k.s; done
   vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/k_blittri.o src/asm/k_blittri.s
   F="-mcrt=nix13 -m68000 -O2 -Wall -Wextra -Wno-unused-parameter -fwrapv -s -DATL_ASM -Isrc $M"
-  m68k-amigaos-gcc $F -o build/atlantissaver src/main.c src/common.c src/report.c src/sim.c src/deform.c \
-    src/render.c src/kernels_c.c src/fillref.c src/fixmath.c build/sintab.c build/atantab.c build/meshes.c \
+  for c in main common report; do m68k-amigaos-gcc $F -Os -c -o build/cold_$c.o src/$c.c; done   # cold code: -Os for size
+  m68k-amigaos-gcc $F -o build/atlantissaver build/cold_main.o build/cold_common.o build/cold_report.o \
+    src/sim.c src/deform.c src/render.c src/kernels_c.c src/fillref.c src/fixmath.c build/sintab.c build/atantab.c build/meshes.c \
     build/fill.o build/blitfill.o build/k_xform.o build/k_deform.o build/k_cull.o build/k_blittri.o
   rm -f build/atl-m2.adf
   out=$(xdftool build/atl-m2.adf format ATLM2 ofs + boot install + write build/atlantissaver atlantissaver \

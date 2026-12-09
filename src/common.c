@@ -34,7 +34,8 @@ static char kkbuf[8];
 int libs_open(void)
 {
     int v = SysBase->LibNode.lib_Version;
-    if (v == 34) kk = "k13";
+    if (v == 40 && (SysBase->AttnFlags & AFF_68020)) kk = "a12";   /* the A1200 preset (68020, KS3.1) */
+    else if (v == 34) kk = "k13";
     else if (v == 40) kk = "k31";
     else { kkbuf[0] = 'k'; kkbuf[1] = (char)('0' + v / 10); kkbuf[2] = (char)('0' + v % 10); kkbuf[3] = 0; kk = kkbuf; }
     IntuitionBase = (struct IntuitionBase *)OpenLibrary((CONST_STRPTR)"intuition.library", 33);

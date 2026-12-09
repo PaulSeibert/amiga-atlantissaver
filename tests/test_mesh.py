@@ -270,6 +270,17 @@ class MeshTests(unittest.TestCase):
                     stored = [pl[5] / 16384.0, pl[6] / 16384.0, pl[7] / 16384.0]
                     self.assertGreater(dot(g, stored) / ln, 0.99, "%s L%d poly %d" % (name, lod, pi))
 
+    def test_c_types_are_src_mesh_h(self):
+        # the type block of the generated meshes.c is pasted from src/mesh.h (no drift)
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        with open(os.path.join(root, "src", "mesh.h")) as f:
+            h = f.read()
+        with open(os.path.join(MESHDIR, "meshes.c")) as f:
+            c = f.read()
+        block = h[h.index("/* BEGIN mesh types */"):h.index("/* END mesh types */")]
+        self.assertIn(block, c)
+        self.assertIn("MeshLod mesh_lods[MESH_NKIND][MESH_NLOD]".replace("MESH_NKIND", "3").replace("MESH_NLOD", "4"), c)
+
     def test_c_has_four_levels(self):
         with open(os.path.join(MESHDIR, "meshes.c")) as f:
             c = f.read()

@@ -313,7 +313,8 @@ class Sim:
 FOCAL_PX = 100.0 / math.tan(math.radians(200.0))
 CX, CY = 160, 100
 DEPTH_MAX = 520000.0     # tank units: the Amiga holds depth in 16-bit units of 16 tank units
-NEAR_MARGIN = 4000.0     # the nearest vertex must be this far in front of the camera
+NEAR_MARGIN = 8800.0     # the nearest vertex must be this far in front of the camera (16 units per camera
+                         # unit, and the Amiga projection needs a camera depth of at least 552 units)
 LOD_FAR_PX = 20          # L3 when the body is shorter than this many pixels
 DEFAULT_LOD = 2
 KIND_OF = {"shark": "shark", "dolphin": "dolphin", "mom": "whale", "baby": "whale"}

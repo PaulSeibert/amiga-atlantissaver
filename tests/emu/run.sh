@@ -2,6 +2,7 @@
 # Build the boot disk and run it on WinUAE, one machine at a time, each under the shared emulator lock:
 #   tests/emu/run.sh [k13] [k31] [a12]  (default k13 k31; a12 = A1200 68020 AGA KS3.1; ATL_EMU_LOCK must name the shared lock file)
 # Results: build/emu/<tag>/atl-{report,bench,flicker}-<tag>.txt and shot-*.png.
+# ATL_TIMEOUT seconds per machine (default 2700: the whole M5 sequence takes about 22 minutes on KS1.3).
 # ATL_SEQ="REPORT BENCH" limits what the disk runs (default REPORT BENCH FLICKER SHOTS KEYS, then DONE).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -15,7 +16,7 @@ W='\\wsl.localhost\Ubuntu-24.04'$(pwd -P | tr '/' '\\')
 tags=${*:-k13 k31}
 for t in $tags; do
   echo "waiting for emu lock $(date +%T) ($t)"
-  flock "$LOCK" bash -c "./build.sh >/dev/null && powershell.exe -NoProfile -ExecutionPolicy Bypass -File '$W\\tests\\emu\\run-emu.ps1' -Tag $t -Timeout ${ATL_TIMEOUT:-1200} 2>&1 | tr -d '\r'"
+  flock "$LOCK" bash -c "./build.sh >/dev/null && powershell.exe -NoProfile -ExecutionPolicy Bypass -File '$W\\tests\\emu\\run-emu.ps1' -Tag $t -Timeout ${ATL_TIMEOUT:-2700} 2>&1 | tr -d '\r'"
   echo "lock released $(date +%T) ($t)"
 done
 rc=0

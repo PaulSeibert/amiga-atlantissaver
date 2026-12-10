@@ -469,3 +469,19 @@ Window captures of the WinUAE runs (`tools/emu-shots.ps1`, 736x630) are cropped 
 `tools/cropshot.py` (box (8, 31)-(728, 599), the 720x568 emulated screen) and quantised; KS1.3's ten bands have 17
 colours, the smooth KS3.1 and A1200 water 15 to 18 (dithered between a few pens). The pictures are of the real program: the default scene (`SEED 1`, three
 creatures) a few seconds after the start, taken from the Workbench double-click runs.
+
+### Gates of the release build (9.12.2026, WinUAE cycle-exact, `tests/emu/results/m6-r1`)
+
+`tests/emu/run.sh k13 k31 a12` on the final code (the measurement build, as always; the first KS1.3 run of the day was
+red: see the start-up trap above, and the KS3.1 run of that first pass used the old binary and was repeated):
+
+| | KS1.3 A500 | KS3.1 A500 | A1200 |
+|---|---|---|---|
+| Live D1 (`check_perf.py`) | 11.33 fps (gate 11.0) | 12.52 (12.2) | 21.68 (21.2) |
+| REPORT against the host | identical | identical | identical |
+| KEYS (`check_keys.py`) | 876 checks, 0 failed | 829, 0 failed | 829, 0 failed |
+| FLICKER | clean (150/150 spanned a vertical blank) | clean | clean |
+| Memory round trips (open/draw/close x3, with every key) | 0 / 0 | 0 / 0 (warm-up 6,944) | 0 / 0 (warm-up 6,944) |
+
+The README quotes the M5 records (11.3 / 12.6 / 21.9); these reruns are within 1 percent of them (the A1200 21.68 against
+21.9 is the largest step). The release executable is 78,612 bytes (the measurement build 85,236).

@@ -135,8 +135,10 @@ Technical notes
    and tested in WinUAE. The assembly is by vasm.
  * Tested on Kickstart 1.3 (A500, OCS), Kickstart 3.1 (A500, ECS) and an
    A1200 (68EC020, AGA, Kickstart 3.1), all under WinUAE, including a real
-   Workbench double-click on 1.3 and 3.1. Not tested on real hardware,
-   and not on Kickstart 2.0.
+   Workbench double-click on all three. After the saver quits the chip RAM
+   is the same, and so is the fast RAM on 3.1; Workbench 1.3 itself keeps
+   112 bytes per started program (a do-nothing tool does the same). Not
+   tested on real hardware, and not on Kickstart 2.0.
 
 History
 -------
@@ -247,5 +249,3 @@ Atlantissaver is the sibling of Rubiksaver, the self-scrambling cube.
 Source code: https://github.com/PaulSeibert/amiga-atlantissaver
 
 Desert Palms Software makes new software for classic Amiga computers.
-
-[DRAFT: delete this line, fill every @@ marker, then release.sh will run]

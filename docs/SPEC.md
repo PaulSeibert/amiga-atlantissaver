@@ -518,7 +518,7 @@ from everyday work (the C model, simulation, tools, docs) and from mechanical ch
 goldens, packaging); at most 2 emulator jobs at once (shared emulator lock).
 
 **M6 status (9.12.2026): done, see the version history.** Release layout (`release.sh`): `atlantissaver.lha` holding
-`Atlantissaver.info` (drawer), `Atlantissaver/Atlantissaver` (the release executable, 78,640 bytes, not the measurement
+`Atlantissaver.info` (drawer), `Atlantissaver/Atlantissaver` (the release executable, 78,612 bytes, not the measurement
 build), its `.info` (tool icon with the tool types above), `Atlantissaver.readme` and its `.info` (default tool
 `SYS:Utilities/More`) and `Screenshot.png`; beside it `atlantissaver.readme`. `release.sh` refuses to run while the readme
 has a `@@` marker or the `DRAFT` line, or while `docs/media/Screenshot.png` is missing. No ADF goes in the archive.

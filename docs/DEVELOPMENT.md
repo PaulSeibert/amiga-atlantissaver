@@ -405,7 +405,7 @@ What M6 added, in the order it was built (each step small, each with its test):
 - **Workbench tool types** (`src/wbargs.c`, test `tests/run_wbargs_test.sh`, 10 checks, in `run-all-host.sh` as `wbargs`):
   written red first (the test did not compile without the module), then green. `main()` reads the icon with
   `GetDiskObject` when `argc` is 0 (after `CurrentDir` to the lock of the program), turns the tool types into the same
-  tokens the command line gives, and runs the one parser. SPEC section 3 lists the keys. Cost: 1,132 bytes (77,508 to 78,640).
+  tokens the command line gives, and runs the one parser. SPEC section 3 lists the keys. Cost: 1,104 bytes (77,508 to 78,612).
 - **Icons** from ASCII art with `tools/mkicon.py` (the OasisSync version: tool types, positions, disk icons):
   `art/icon.txt` (a shark, 40x19), `art/drawer.txt`, `art/readme-icon.txt` (project icon opened with
   `SYS:Utilities/More`). `tools/arttopng.py art/icon.txt art/drawer.txt art/readme-icon.txt out.png` renders them at the
@@ -485,3 +485,7 @@ red: see the start-up trap above, and the KS3.1 run of that first pass used the 
 
 The README quotes the M5 records (11.3 / 12.6 / 21.9); these reruns are within 1 percent of them (the A1200 21.68 against
 21.9 is the largest step). The release executable is 78,612 bytes (the measurement build 85,236).
+
+The Workbench double-click test was repeated on the final code (after the `OsIconBase` fix): KS1.3 again chip identical
+and fast RAM 0 / 112 bytes per cycle with the same 112 for the control tool (405,072 to 404,960 for the control; 404,960
+to 404,960 to 404,848 for the two cycles of the saver), KS3.1 chip and fast identical in all three measurements.

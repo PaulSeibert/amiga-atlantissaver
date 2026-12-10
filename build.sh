@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 tools/gen-build.sh >/dev/null
 # shellcheck disable=SC2046
-[ -f art/icon.txt ] && python3 tools/mkicon.py $(tools/icon-args.sh) art/icon.txt build/atlantissaver.info 8192
+[ -f art/icon.txt ] && python3 tools/mkicon.py $(bash tools/icon-args.sh) art/icon.txt build/atlantissaver.info 8192
 SEQ=${ATL_SEQ:-REPORT BENCH FLICKER SHOTS KEYS}
 : > build/startup-sequence
 for s in $SEQ; do echo "atlantissaver $s" >> build/startup-sequence; done

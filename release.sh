@@ -25,7 +25,7 @@ stage() {                                # $1 = the directory that becomes the r
   [ ! -s docs/media/Screenshot.png ] || cp docs/media/Screenshot.png "$d/Atlantissaver/Screenshot.png"
   python3 tools/mkicon.py --drawer art/drawer.txt "$d/Atlantissaver.info"
   # shellcheck disable=SC2046
-  python3 tools/mkicon.py $(tools/icon-args.sh) art/icon.txt "$d/Atlantissaver/Atlantissaver.info" 8192
+  python3 tools/mkicon.py $(bash tools/icon-args.sh) art/icon.txt "$d/Atlantissaver/Atlantissaver.info" 8192
   python3 tools/mkicon.py --project SYS:Utilities/More art/readme-icon.txt "$d/Atlantissaver/Atlantissaver.readme.info"
 }
 

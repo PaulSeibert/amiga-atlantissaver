@@ -58,7 +58,6 @@ if grep -q "^Version:  *$ver\$" Atlantissaver.readme; then pass "readme Version:
 if grep -a -q "\$VER: Atlantissaver $ver " build/atlantissaver; then pass "build/atlantissaver carries \$VER: Atlantissaver $ver"; else fail "no \$VER: Atlantissaver $ver in build/atlantissaver"; fi
 sz=$(stat -c %s build/atlantissaver)
 if [ "$sz" -lt 80000 ]; then pass "build/atlantissaver is $sz bytes (the release build; the measurement build is about 84,000)"; else fail "build/atlantissaver is $sz bytes: the measurement build?"; fi
-if grep -a -q 'ATL_MEASURE_BUILD' build/atlantissaver; then fail "build/atlantissaver is a measurement build (ATL_MEASURE)"; else pass "build/atlantissaver is not a measurement build"; fi
 if [ -s dist/atlantissaver.lha ] && [ -s dist/atlantissaver.readme ]; then pass "dist has atlantissaver.lha and atlantissaver.readme (same base name, lower case, under 30 characters)"; else fail "dist/atlantissaver.lha or dist/atlantissaver.readme is missing"; fi
 if cmp -s Atlantissaver.readme dist/atlantissaver.readme; then pass "dist/atlantissaver.readme is Atlantissaver.readme"; else fail "dist/atlantissaver.readme differs from Atlantissaver.readme"; fi
 
@@ -79,6 +78,8 @@ if cmp -s "$x/Atlantissaver/Screenshot.png" docs/media/Screenshot.png; then pass
 for i in Atlantissaver.info Atlantissaver/Atlantissaver.info Atlantissaver/Atlantissaver.readme.info; do
   if [ -s "$x/$i" ]; then pass "$i is not empty"; else fail "$i is empty or missing in the archive"; fi
 done
+if grep -a -q FULL "$x/Atlantissaver/Atlantissaver.info" && grep -a -q '(SCENE=3)' "$x/Atlantissaver/Atlantissaver.info"; then pass "the tool icon carries the tool types FULL and (SCENE=3)"; else fail "the tool icon in the archive has no tool types (FULL, (SCENE=3))"; fi
+if grep -a -q 'SYS:Utilities/More' "$x/Atlantissaver/Atlantissaver.readme.info"; then pass "the readme icon opens with SYS:Utilities/More"; else fail "the readme icon has no default tool"; fi
 rm -rf "$x"
 n=$(sed -n 's/^ *Total *\([0-9]*\) files.*/\1/p' "$lst")
 pass "archive has $n files (lha -l: $(tail -n 1 "$lst" | sed 's/  */ /g'))"

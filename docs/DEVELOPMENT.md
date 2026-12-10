@@ -420,7 +420,7 @@ What M6 added, in the order it was built (each step small, each with its test):
 - **`tests/check-release.sh`** (`--selftest` plants six bad readmes and requires each to fail): readme header and widths, LF
   only, placeholder uploader, version against `src/version.h` and the binary, release build (under 80,000 bytes),
   archive listing and contents against the repo files, no ROM, disk image or Workbench file, screenshot a PNG under 60 KB
-  and named in the readme, no e-mail address or claude/anthropic string in the tracked files or the history, only the
+  and named in the readme, no e-mail address and none of the banned tool names in the tracked files or the history, only the
   noreply identity as author and committer. It was red before the release existed (every item), green after.
 
 ### The Workbench double-click test (`tools/wbdemo.sh`, local only)

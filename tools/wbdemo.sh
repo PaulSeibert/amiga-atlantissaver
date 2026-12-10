@@ -38,7 +38,7 @@ R=build/wbd/root
 # icon in the drawer window; wbclick aims at the middle of each icon (window left + 4, top + 11 for the title bar)
 python3 tools/mkicon.py --disk --pos 560 20 --window 20 30 360 130 art/drawer.txt $R/Disk.info
 python3 tools/mkicon.py --drawer --pos 20 10 --window 60 60 480 140 art/drawer.txt $R/Atlantissaver.info
-python3 tools/mkicon.py $(tools/icon-args.sh) --pos 20 10 art/icon.txt $R/Atlantissaver/Atlantissaver.info 8192
+python3 tools/mkicon.py $(bash tools/icon-args.sh) --pos 20 10 art/icon.txt $R/Atlantissaver/Atlantissaver.info 8192
 python3 tools/mkicon.py --project SYS:Utilities/More --pos 170 10 art/readme-icon.txt $R/Atlantissaver/Atlantissaver.readme.info
 cp build/wbclick $R/wbclick
 # the control for the memory check: a tool that does nothing (memlog started from Workbench returns at once), started the

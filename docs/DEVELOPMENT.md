@@ -423,6 +423,13 @@ What M6 added, in the order it was built (each step small, each with its test):
   and named in the readme, no e-mail address and none of the banned tool names in the tracked files or the history, only the
   noreply identity as author and committer. It was red before the release existed (every item), green after.
 
+- **Start-up trap found by the boot-disk run (the first KS1.3 run of M6 printed "icon.library failed to load" and returned
+  20 before `main`):** `proto/icon.h` with a global named `IconBase` makes libnix link its auto-open of icon.library, and
+  the boot disk (our program and nothing else) has none. The Workbench tests could not see it: the Workbench disk has the
+  library. The fix is `#define IconBase OsIconBase` before the include (as in OasisSync); `check-release.sh` counts the
+  name in the binary (one `OpenLibrary` of our own) and the boot-disk suite is the behavioural test. A tool that must
+  also run from a bare CLI disk must never auto-open a library it only needs for Workbench.
+
 ### The Workbench double-click test (`tools/wbdemo.sh`, local only)
 
 `tools/wbdemo.sh ks13|ks31|a12` (needs `EMU_LOCK`, the shared lock file) builds the release layout with

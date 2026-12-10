@@ -42,6 +42,7 @@
 #include <proto/graphics.h>
 #include <workbench/startup.h>
 #include <workbench/workbench.h>
+#define IconBase OsIconBase                /* not libnix's name: its auto-open makes start-up fail where icon.library is missing */
 #include <proto/icon.h>
 #include "common.h"
 #include "version.h"

@@ -56,6 +56,8 @@ readme_checks Atlantissaver.readme
 ver=$(sed -n 's/^#define ATL_VER  *"\(.*\)"/\1/p' src/version.h)
 if grep -q "^Version:  *$ver\$" Atlantissaver.readme; then pass "readme Version: $ver equals src/version.h"; else fail "readme Version: is not $ver"; fi
 if grep -a -q "\$VER: Atlantissaver $ver " build/atlantissaver; then pass "build/atlantissaver carries \$VER: Atlantissaver $ver"; else fail "no \$VER: Atlantissaver $ver in build/atlantissaver"; fi
+n=$(strings -a build/atlantissaver | grep -c "icon.library")
+if [ "$n" = 1 ]; then pass "icon.library is named once in the binary (our own OpenLibrary; no libnix auto-open, which fails at start-up where the library is missing)"; else fail "icon.library appears $n times in the binary: libnix auto-open (IconBase must be renamed, see src/main.c)"; fi
 sz=$(stat -c %s build/atlantissaver)
 if [ "$sz" -lt 80000 ]; then pass "build/atlantissaver is $sz bytes (the release build; the measurement build is about 84,000)"; else fail "build/atlantissaver is $sz bytes: the measurement build?"; fi
 if [ -s dist/atlantissaver.lha ] && [ -s dist/atlantissaver.readme ]; then pass "dist has atlantissaver.lha and atlantissaver.readme (same base name, lower case, under 30 characters)"; else fail "dist/atlantissaver.lha or dist/atlantissaver.readme is missing"; fi

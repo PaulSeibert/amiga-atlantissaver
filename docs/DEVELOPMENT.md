@@ -5,8 +5,9 @@ full-screen shell) are in; M3 integration (branch `m3-int`) adds the 68000 kerne
 boundary, the scene setting (D1 = the original's `-num_sharks 1`), a libgcc-free simulation tick and the
 water gradient fix. M4 (branch `m4-gradient`) replaces the ten water bands with a per-line copper gradient
 (section "Water gradient (M4)" below). M5 (branch `m5-keys`) adds the runtime hotkeys, the A1200 preset and
-measurements, and bit-exact speed-ups (section "M5" below). The contract is [SPEC.md](SPEC.md); the README covers
-building and release.
+measurements, and bit-exact speed-ups (section "M5" below). M6 (branch `m6-release`) is the 1.0 release: icons, Workbench
+tool types, release archive and checks, screenshots (section "M6" at the end). The contract is [SPEC.md](SPEC.md); the
+README covers building and release.
 
 ## Design rules
 
@@ -94,14 +95,17 @@ Source: `hacks/glx/shark.c`, `whale.c`, `dolphin.c`, `swim.c`, `atlantis.c`, `at
 - Pilots, spawn positions and speeds: SPEC section 4.
 - Polygon counts (`grep -c glBegin`): shark 91, whale 155, dolphin 175.
 
-## Release checklist (planned)
+## Release checklist (1.0, 9.12.2026)
 
-- [ ] `LICENSE` notices equal the source files' notices (regenerate with the scaffold extraction).
-- [ ] Generated `meshes.c` header carries the original notices.
-- [ ] Readme `@@MEASURE@@`, `@@DATE@@`, `@@NOTICES@@` filled; DRAFT line removed.
-- [ ] `Short:` <= 40 characters (38 now); lines <= 78 columns; LF only.
-- [ ] Screenshots on KS1.3 and KS3.1 looked at; GIF made.
-- [ ] Aminet name re-checked; upload only with Paul's direct approval.
+- [x] `LICENSE` notices equal the source files' notices; the Aminet readme reproduces them.
+- [x] Generated `meshes.c` header carries the original notices.
+- [x] Readme `@@` markers filled and the DRAFT line removed (`release.sh` refuses otherwise).
+- [x] `Short:` 38 characters; lines <= 78 columns; LF only (`tests/check-release.sh`).
+- [x] Screenshots on KS1.3, KS3.1 and the A1200 looked at (`docs/media/`).
+- [ ] Aminet name re-checked on the day; upload only with Paul's direct approval (the `Uploader:` line stays the
+      placeholder in the repository; the uploaded copy carries the real address).
+- [ ] GitHub release: `atlantissaver.lha`, `atlantissaver.readme` (and the boot disk of `build.sh` if wanted).
+- [ ] Real hardware: nobody has run it; say so in the release notes.
 
 ## Host tools and tests
 
@@ -388,3 +392,73 @@ The M5 time split of a posed KS1.3 frame (BENCH; the parts overlap now, so they 
 transform + deform 24.0 ms (M4 31), clear 13.5, cull + shade + sort 22.0 (M4 33; it now also holds the wait for the
 clear's rest), fill 40.5 (M4 41). The fill (the blitter triangle set-up, about 590 us of CPU per triangle) is the
 largest cost left; the 12.5 fps stretch goal is met on KS3.1 (12.6) and not on KS1.3 (11.3).
+
+## M6 (9.12.2026, branch `m6-release`): release 1.0
+
+What M6 added, in the order it was built (each step small, each with its test):
+
+- **Version 1.0** in `src/version.h` (`ATL_VER`, `ATL_DATE`, `ATL_COPY`): the `$VER` string of the binary, the usage text
+  and `tests/check-release.sh` (which compares it with the `Version:` line of the readme) all read it. `$VER` is read
+  from code (`first_version_char()` in `main.c`, a volatile read): `--gc-sections` drops an unreferenced data section even
+  with `__attribute__((used))`, which once cost OasisSync its version string. The check greps the built binary, so the
+  next change that loses it turns the release check red.
+- **Workbench tool types** (`src/wbargs.c`, test `tests/run_wbargs_test.sh`, 10 checks, in `run-all-host.sh` as `wbargs`):
+  written red first (the test did not compile without the module), then green. `main()` reads the icon with
+  `GetDiskObject` when `argc` is 0 (after `CurrentDir` to the lock of the program), turns the tool types into the same
+  tokens the command line gives, and runs the one parser. SPEC section 3 lists the keys. Cost: 1,132 bytes (77,508 to 78,640).
+- **Icons** from ASCII art with `tools/mkicon.py` (the OasisSync version: tool types, positions, disk icons):
+  `art/icon.txt` (a shark, 40x19), `art/drawer.txt`, `art/readme-icon.txt` (project icon opened with
+  `SYS:Utilities/More`). `tools/arttopng.py art/icon.txt art/drawer.txt art/readme-icon.txt out.png` renders them at the
+  Workbench pixel shape (8 wide, 16 tall) on the 1.3 palette (`--palette 20` for 2.0+) so the art can be judged as a
+  picture. The tool icon's tool types are in one place, `tools/icon-args.sh`, used by `build.sh`, `release.sh` and
+  `tools/wbdemo.sh`.
+- **`release.sh`** builds with `ATL_MEASURE=0 ATL_SHARE=none` (the release executable, never the measurement build, and it
+  must not replace the test disk the emulator runner boots from `J:\amiga\share`), lays the archive out in `dist/stage`,
+  packs it with `lha -aq` in the toolchain image and runs `tests/check-release.sh`. `./release.sh --stage DIR` only lays
+  the files out (used by `wbdemo.sh`). It refuses while the readme has a `@@` marker or a `DRAFT` line and while
+  `docs/media/Screenshot.png` is missing.
+- **`tests/check-release.sh`** (`--selftest` plants six bad readmes and requires each to fail): readme header and widths, LF
+  only, placeholder uploader, version against `src/version.h` and the binary, release build (under 80,000 bytes),
+  archive listing and contents against the repo files, no ROM, disk image or Workbench file, screenshot a PNG under 60 KB
+  and named in the readme, no e-mail address or claude/anthropic string in the tracked files or the history, only the
+  noreply identity as author and committer. It was red before the release existed (every item), green after.
+
+### The Workbench double-click test (`tools/wbdemo.sh`, local only)
+
+`tools/wbdemo.sh ks13|ks31|a12` (needs `EMU_LOCK`, the shared lock file) builds the release layout with
+`release.sh --stage`, puts it on a second floppy, copies the user's own Workbench disk (1.3.3 for `ks13`, 3.1 disk 2 for
+`ks31` and `a12`, from `J:\amiga\disks` and the collection; **never committed, never in the archive**) to a scratch ADF
+and adds one line to its startup (`startup-sequence` on 1.3, `User-Startup` on 3.1) that runs `DF1:wbd-seq`. The sequence
+waits for Workbench, then uses `build/wbclick` (input.device events, so the real Workbench sees mouse moves and clicks
+and the host's mouse is never touched) to double-click the disk icon, the drawer and the tool; the saver starts full
+screen (tool type `FULL`), a click quits it, and it is started and quit a second time. `build/memlog` writes the free
+memory before the first start and after each quit to `Work:os/out/wbd-mem.txt`; `tools/emu-shots.ps1` takes a
+`PrintWindow` screenshot every few seconds (the window may be covered) and closes only its own WinUAE by process id.
+The click positions are the ones calibrated for OasisSync (disk icon, drawer, tool: the pointer lands at sent
+x + 64, y + 61 in the capture).
+
+Results (9.12.2026, WinUAE; the pictures in `docs/media/` come from these runs):
+
+| Machine (preset) | Start by double-click | Quit | Memory after quit, against before the first start |
+|---|---|---|---|
+| KS1.3, A500 OCS (`oasis-ks13`, Workbench 1.3.3) | full screen, ten bands | click | chip identical; fast RAM 0 or 112 bytes less per launch (see below) |
+| KS3.1, A600-class ECS with fast RAM (`oasis-ks31`, Workbench 3.1) | full screen, smooth water | click | chip and fast identical, two cycles |
+| A1200 (`atl-m2-a12` with the Workbench 3.1 disk) | full screen, smooth water | click | chip identical, two cycles (no fast RAM) |
+
+The icons (shark tool icon, wave drawer, readme page) show on all three; the drawer window, the readme icon and the
+disk icon are Workbench's. Free memory in bytes (`wbd-mem.txt`): KS1.3 first run 427,312 chip / 405,312 fast before and
+405,200 after one cycle; second run 427,080 / 404,904 before, 404,904 after cycle 1, 404,792 after cycle 2. The control,
+a do-nothing tool (`memlog` started from Workbench: it returns at once) double-clicked the same way, also lost 112
+bytes of fast RAM (405,016 to 404,904) on Workbench 1.3. So the 112 bytes are Workbench 1.3's own bookkeeping per started
+program, not the saver's: the same cycle shows 0 in one run and 112 in another, the saver's own CLI memory round trips
+(section M5, `FLICKER` memtrip) return 0 bytes, and Workbench 3.1 returns everything. Kickstart 2.0 was not tried.
+The icon's tool types are read with `icon.library` (opened and closed in `wb_tokens`, `GetDiskObject` /
+`FreeDiskObject` balanced); the tool types the test used are the shipped ones (`FULL` on, the four examples off).
+
+
+### Screenshots (`docs/media/`)
+
+Window captures of the WinUAE runs (`tools/emu-shots.ps1`, 736x630) are cropped to the Amiga display by
+`tools/cropshot.py` (box (8, 31)-(728, 599), the 720x568 emulated screen) and quantised; KS1.3's ten bands have 17
+colours, the smooth KS3.1 and A1200 water 15 to 18 (dithered between a few pens). The pictures are of the real program: the default scene (`SEED 1`, three
+creatures) a few seconds after the start, taken from the Workbench double-click runs.

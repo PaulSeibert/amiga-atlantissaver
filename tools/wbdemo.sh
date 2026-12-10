@@ -8,7 +8,7 @@
 # and quit a second time (40 seconds). tools/memlog.c writes the free memory before the first start and after each quit,
 # so a leak shows as a difference. Screenshots every few seconds go to the play folder.
 #
-#   tools/wbdemo.sh ks13|ks31 [--no-run]
+#   tools/wbdemo.sh ks13|ks31|a12 [--no-run]     (a12: the A1200 preset with the Workbench 3.1 disk)
 #
 # Output: /mnt/j/amiga/play/atlantissaver/wbd/<kick>/shot-NNN-SSS.png and the files the guest writes to
 # Work:os/out/wbd-*.txt (wbd-mem.txt: chip, fast and total free memory before and after).
@@ -22,6 +22,8 @@ LOCK=${EMU_LOCK:?set EMU_LOCK to the shared emulator lock file}
 PLAY=${ATL_PLAY:-/mnt/j/amiga/play/atlantissaver}/wbd
 SHARE=${ATL_SHARE:-/mnt/j/amiga/share}
 WBDIR="/mnt/j/amiga/adf_cd-roms_games/ROMS - Commodore Amiga - 4of4 - AxelF6/Operating Systems/Workbench"
+BASE=/mnt/j/amiga/presets/oasis-$KICK.uae
+[ "$KICK" = a12 ] && BASE=/mnt/j/amiga/presets/atl-m2-a12.uae
 if [ "$KICK" = ks13 ]; then
   WBADF=${WB_ADF:-"/mnt/j/amiga/disks/Workbench v1.3.3 rev 34.34 (1990)(Commodore)(A500-A2000)(Disk 1 of 2)(Workbench).adf"}
 else
@@ -39,6 +41,10 @@ python3 tools/mkicon.py --drawer --pos 20 10 --window 60 60 480 140 art/drawer.t
 python3 tools/mkicon.py $(tools/icon-args.sh) --pos 20 10 art/icon.txt $R/Atlantissaver/Atlantissaver.info 8192
 python3 tools/mkicon.py --project SYS:Utilities/More --pos 170 10 art/readme-icon.txt $R/Atlantissaver/Atlantissaver.readme.info
 cp build/wbclick $R/wbclick
+# the control for the memory check: a tool that does nothing (memlog started from Workbench returns at once), started the
+# same way, shows what Workbench itself keeps per launch
+cp build/memlog $R/Atlantissaver/ctl
+python3 tools/mkicon.py --pos 320 10 art/icon.txt $R/Atlantissaver/ctl.info 4096
 cp build/memlog $R/memlog
 # click places, as wbclick wants them (see OasisSync tools/wbdemo.sh: the pointer tip lands at (sent x + 64, sent y + 61) in
 # the pixels of the WinUAE window capture). Step 1: the disk icon, 2: the drawer in the disk window, 3: the tool in the
@@ -46,6 +52,7 @@ cp build/memlog $R/memlog
 C1=${WBD_C1:-"590 104"}
 C2=${WBD_C2:-"76 121"}
 C3=${WBD_C3:-"101 179"}
+C4=${WBD_C4:-"401 179"}
 cat > $R/wbd-seq <<EOF
 failat 21
 echo >Work:os/out/wbd-start.txt "wbd start"
@@ -56,6 +63,10 @@ DF1:wbclick DOUBLE $C1
 wait 6
 DF1:wbclick DOUBLE $C2
 wait 8
+DF1:memlog ctl-before Work:os/out/wbd-mem.txt
+DF1:wbclick DOUBLE $C4
+wait 8
+DF1:memlog ctl-after Work:os/out/wbd-mem.txt
 DF1:memlog before Work:os/out/wbd-mem.txt
 DF1:wbclick DOUBLE $C3
 wait 20
@@ -106,7 +117,7 @@ cp build/wbd/demo.adf "$PLAY/demo-$KICK.adf"
 cp tools/emu-shots.ps1 "$PLAY/emu-shots.ps1"
 sed -e "s#^floppy0=.*#floppy0=J:\\\\amiga\\\\play\\\\atlantissaver\\\\wbd\\\\wb-$KICK.adf#" \
     -e 's#^sound_output=.*#sound_output=none#' -e 's#^nr_floppies=.*#nr_floppies=2#' \
-    "/mnt/j/amiga/presets/oasis-$KICK.uae" > "$PLAY/wbd-$KICK.uae"
+    "$BASE" > "$PLAY/wbd-$KICK.uae"
 printf '%s\n' "floppy1=J:\\amiga\\play\\atlantissaver\\wbd\\demo-$KICK.adf" 'floppy1type=0' >> "$PLAY/wbd-$KICK.uae"
 rm -f "$SHARE/os/out/wbd-"*.txt
 mkdir -p "$SHARE/os/out"

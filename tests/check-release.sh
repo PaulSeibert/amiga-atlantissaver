@@ -18,6 +18,8 @@ readme_checks() {                        # $1 = a readme file
   if [ "$(head -n 1 "$f" | cut -c1-6)" = "Short:" ]; then pass "$f: Short: is the first line"; else fail "$f: Short: is not the first line"; fi
   s=$(awk '/^Short:/{sub(/^Short: */,""); print length; exit}' "$f")
   if [ "${s:-99}" -le 40 ]; then pass "$f: Short is $s characters (max 40)"; else fail "$f: Short is ${s:-?} characters (max 40)"; fi
+  if awk 'NF==0{exit} !/^[A-Za-z]+: /{bad=1} END{exit bad}' "$f"; then pass "$f: every header line is one Field: value line (no continuation lines)"; else
+    fail "$f: a header line is not Field: value (Aminet rejects continuation lines)"; fi
   if awk 'length($0) > 78 { bad = 1 } END { exit bad }' "$f"; then pass "$f: no line over 78 columns"; else
     fail "$f: line over 78 columns: $(awk 'length($0) > 78 { print NR; exit }' "$f")"; fi
   if grep -q $'\r' "$f"; then fail "$f: has CR characters (LF only)"; else pass "$f: LF line endings only"; fi
@@ -39,13 +41,14 @@ Architecture: m68k-amigaos >= 1.3
 text'
   printf '%s\n' "$good" > "$t/good"
   printf '%s\n' "$good" | sed 's/^Short:        Background one-way folder mirror daemon/Short:        Background one-way folder mirror daemon for the Amiga/' > "$t/long-short"
+  printf '%s\n' "$good" | sed 's/^Type: .*/&\n              continued on a second line/' > "$t/continuation"
   printf '%s\nthis line is long %s\n' "$good" "$(printf 'x%.0s' $(seq 1 70))" > "$t/long-line"
   printf '%s\r\n' "$good" > "$t/crlf"
   printf '%s\n[DRAFT: x]\n' "$good" > "$t/draft"
   printf '%s\n' "$good" | sed "s/<your@email.here>/someone$(printf @)example.org/" > "$t/email"
   printf '%s\n' "$good" | sed '1d' > "$t/short-missing"
   out=$(readme_checks "$t/good" 2>&1); echo "$out" | grep -q FAIL && { echo "FAIL selftest: the good readme was refused"; echo "$out"; exit 1; }
-  for bad in long-short long-line crlf draft email short-missing; do
+  for bad in long-short continuation long-line crlf draft email short-missing; do
     out=$(readme_checks "$t/$bad" 2>&1)
     if echo "$out" | grep -q '^FAIL'; then echo "PASS selftest: $bad is refused"; else echo "FAIL selftest: $bad was not refused"; exit 1; fi
   done
